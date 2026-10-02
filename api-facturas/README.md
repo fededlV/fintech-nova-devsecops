@@ -40,3 +40,31 @@ curl http://localhost:8080/facturas
 Este directorio **no incluye Dockerfile** — es parte de la consigna del TP escribirlo (ver el
 `README.md` en la raíz de `tp-2026/`). Pista: acá el multistage (compilar con Maven, correr con
 un JRE) no es opcional si quieren una imagen final liviana.
+
+## Dockerizacion
+
+### Dockerfile (multistage)
+- **Stage build:** `maven:3.9-eclipse-temurin-21` — copia `pom.xml`, descarga dependencias, copia `src/`, ejecuta `mvn package -DskipTests`.
+- **Stage runtime:** `eclipse-temurin:21-jre` — copia solo el `.jar` generado. Imagen final ~270MB vs ~700MB con JDK completo.
+- Heap JVM limitado a `-Xmx384m` en el `CMD` para convivir con los otros servicios en una EC2 t3.medium.
+- Usuario no-root: se crea `appuser` y se ejecuta con `USER appuser`.
+
+### Variables de entorno requeridas
+| Variable | Ejemplo |
+|---|---|
+| DB_HOST | db |
+| DB_PORT | 3306 |
+| DB_NAME | db_facturas |
+| DB_USER | usuario_app |
+| DB_PASSWORD | secreto |
+| PORT | 8080 |
+
+### Imagen en Docker Hub
+`<usuario>/api-facturas:1.0.0`
+
+### Build y run manual
+```sh
+docker build -t api-facturas:test -f api-facturas/Dockerfile .
+docker run --env-file api-facturas.env -p 8080:8080 api-facturas:test
+curl http://localhost:8080/facturas
+```
