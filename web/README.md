@@ -41,3 +41,21 @@ crear) y usando `nginx/nginx.conf`, que ya viene armado con los 5 proxys.
 Este directorio **no incluye Dockerfile** — es parte de la consigna del TP escribirlo (multistage:
 `node` para `npm run build`, `nginx` para servir `dist/` + `nginx/nginx.conf`). Ver el
 `README.md` en la raíz de `tp-2026/`.
+
+## Dockerizacion
+
+### Dockerfile (multistage)
+- **Stage build:** `node:20-alpine` — `npm ci` + `npm run build` → genera `dist/`.
+- **Stage runtime:** `nginx:alpine` — sirve `dist/` y actua como reverse proxy hacia las 5 APIs.
+- TLS generado en **runtime** por `entrypoint.sh` al arrancar el contenedor (ver `SEGURIDAD.md`).
+- NGINX escucha solo en puerto 443 (HTTPS). Puerto 80 no se expone en ningun lado.
+
+### Build y run manual
+```sh
+docker build -t web:test -f web/Dockerfile .
+docker run -p 8443:443 web:test
+# abrir https://localhost:8443 (aceptar warning de certificado autofirmado)
+```
+
+### Imagen en Docker Hub
+`<usuario>/web:1.0.0`
