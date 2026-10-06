@@ -5,6 +5,7 @@
 .env.*
 .env
 !.env.example
+envs/
 
 # ==========================================
 # Certificados y Claves TLS (Requerido por la consigna)
