@@ -57,7 +57,7 @@ services:
           memory: 512m
 
   api-transacciones:
-    image: maxiescgit/api-transacciones:1.0.0
+    image: maxiescgit/api-transacciones:1.0.1
     env_file: envs/api-transacciones.env
     networks:
       - tp-network
