@@ -2,7 +2,7 @@ services:
 
   db:
     image: franlopezmora/db:1.0.0
-    env_file: db.env
+    env_file: envs/db.env
     volumes:
       - db-data:/var/lib/mysql
     networks:
@@ -16,7 +16,7 @@ services:
 
   api-clientes:
     image: fededlv/api-clientes:1.0.0
-    env_file: api-clientes.env
+    env_file: envs/api-clientes.env
     networks:
       - tp-network
     depends_on:
@@ -30,7 +30,7 @@ services:
 
   api-pagos:
     image: fededlv/api-pagos:1.0.0
-    env_file: api-pagos.env
+    env_file: envs/api-pagos.env
     networks:
       - tp-network
     depends_on:
@@ -44,7 +44,7 @@ services:
 
   api-facturas:
     image: maxiescgit/api-facturas:1.0.0
-    env_file: api-facturas.env
+    env_file: envs/api-facturas.env
     networks:
       - tp-network
     depends_on:
@@ -58,7 +58,7 @@ services:
 
   api-transacciones:
     image: maxiescgit/api-transacciones:1.0.0
-    env_file: api-transacciones.env
+    env_file: envs/api-transacciones.env
     networks:
       - tp-network
     depends_on:
@@ -72,7 +72,7 @@ services:
 
   api-tarjetas:
     image: franlopezmora/api-tarjetas:1.0.0
-    env_file: api-tarjetas.env
+    env_file: envs/api-tarjetas.env
     networks:
       - tp-network
     depends_on:
