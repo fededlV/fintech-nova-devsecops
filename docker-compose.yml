@@ -85,7 +85,7 @@ services:
           memory: 256m
 
   web:
-    image: maxiescgit/web:1.0.0
+    image: maxiescgit/web:1.0.1
     ports:
       - "443:443"
     networks:
