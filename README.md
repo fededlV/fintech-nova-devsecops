@@ -24,32 +24,32 @@ El siguiente diagrama detalla cómo se encuentra desplegado el stack en nuestra 
 
 ```mermaid
 flowchart TD
-    Internet([Internet (Usuarios)]) -->|Solo HTTPS: 443| EC2_SG
+    Internet(["Internet (Usuarios)"]) -->|"Solo HTTPS: 443"| EC2_SG
     
-    subgraph EC2 [Instancia EC2 AWS (t3.medium)]
-        EC2_SG[Security Group\nPuerto 443: Abierto\nPuerto 80: Cerrado] --> NGINX
+    subgraph EC2 ["Instancia EC2 AWS (t3.medium)"]
+        EC2_SG["Security Group<br>Puerto 443: Abierto<br>Puerto 80: Cerrado"] --> NGINX
         
-        subgraph Docker [Red de Docker (docker-compose)]
-            NGINX[Contenedor web\n(NGINX + Vite)]
+        subgraph Docker ["Red de Docker (docker-compose)"]
+            NGINX["Contenedor web<br>(NGINX + Vite)"]
             
-            NGINX -->|/api/clientes| Clientes[api-clientes\n(Python Flask)]
-            NGINX -->|/api/pagos| Pagos[api-pagos\n(Node.js Express)]
-            NGINX -->|/api/facturas| Facturas[api-facturas\n(Java Spring Boot)]
-            NGINX -->|/api/transacciones| Transacciones[api-transacciones\n(Go)]
-            NGINX -->|/api/tarjetas| Tarjetas[api-tarjetas\n(.NET Minimal API)]
+            NGINX -->|"/api/clientes"| Clientes["api-clientes<br>(Python Flask)"]
+            NGINX -->|"/api/pagos"| Pagos["api-pagos<br>(Node.js Express)"]
+            NGINX -->|"/api/facturas"| Facturas["api-facturas<br>(Java Spring Boot)"]
+            NGINX -->|"/api/transacciones"| Transacciones["api-transacciones<br>(Go)"]
+            NGINX -->|"/api/tarjetas"| Tarjetas["api-tarjetas<br>(.NET Minimal API)"]
 
-            Clientes --> DB[(Contenedor db\nMariaDB)]
+            Clientes --> DB[("Contenedor db<br>MariaDB")]
             Pagos --> DB
             Facturas --> DB
             Transacciones --> DB
             Tarjetas --> DB
             
-            noteDB[1 Instancia MariaDB\n5 bases de datos\ndb_clientes, db_pagos, etc.] -.- DB
+            noteDB["1 Instancia MariaDB<br>5 bases de datos<br>db_clientes, db_pagos, etc."] -.- DB
         end
     end
 
-    Pagos -.->|Llamada externa| API_Cambio[API Tipo de Cambio]
-    Transacciones -.->|Llamada externa| API_Geo[API Geolocalización]
+    Pagos -.->|"Llamada externa"| API_Cambio["API Tipo de Cambio"]
+    Transacciones -.->|"Llamada externa"| API_Geo["API Geolocalización"]
 ```
 
 ## 🚀 Posibles Mejoras
