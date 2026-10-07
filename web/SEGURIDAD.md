@@ -14,6 +14,8 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 nginx -t && exec nginx -g 'daemon off;'
 ```
 
+![Advertencia de Certificado TLS](capturas/advertencia_tls.png)
+
 **Por que runtime y no build-time:**
 Si el certificado se generara en el `Dockerfile`, la clave privada quedaria embebida en cada capa de la imagen publica de Docker Hub — descargable por cualquier persona. La generacion en runtime mantiene la clave fuera de la imagen y del repositorio. La clave se genera en memoria del contenedor en cada arranque y no se persiste en ningun volumen.
 
