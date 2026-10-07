@@ -83,6 +83,10 @@ Documentación adicional generada para el TP:
 ### 1. Imágenes en Docker Hub
 ![api-clientes y api-pagos](capturas/img_pagos_clientes.png)
 ![api-facturas, api-transacciones y web](capturas/img_web_transacciones.png)
+![api-tarjetas y db](capturas/img_db_tarjetas.png)
+
+### 2. Estado Contenedores en EC2
+![contenedores en EC2](capturas/estado_contenedores_ec2.png)
 
 ### 2. Comprobación del Frontend (ABMs Funcionales)
 ![Servicio de Clientes](capturas/serv_clientes.png)
