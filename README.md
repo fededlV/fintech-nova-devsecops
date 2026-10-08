@@ -1,93 +1,122 @@
-# Tp2026-Grupo16
+# TP 2026 - DevOps - Grupo 16
 
+## 👥 Integrantes
 
+- de la Vega, Federico Agustín - 95680
+- Escobar, Máximo - 93052
+- López Mora, Francisco -  96274
+- Alfonso, Francisco - 96742
 
-## Getting started
+## 📝 Introducción y Decisiones de Diseño
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+El presente proyecto consistió en la dockerización, orquestación y despliegue de una arquitectura de microservicios políglota para *FinTech Nova*. El sistema cuenta con **6 microservicios**: un frontend construido en Vite y servido mediante NGINX, y 5 APIs backend desarrolladas en diferentes tecnologías (Python, Node.js, Java, Go y .NET).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+Para llevar a cabo el despliegue en la instancia EC2 de AWS, se tomaron las siguientes decisiones de diseño:
 
-## Add your files
+1. **Gestión de Secretos y `.env`**: Los datos sensibles y contraseñas no están hardcodeados en el código ni en el `docker-compose.yml`. Se administran a través de archivos `.env` que se excluyen del repositorio usando `.gitignore` y se copiaron de manera segura vía SCP hacia la EC2.
+2. **Generación de TLS en Runtime**: Para cumplir con el requerimiento estricto de exponer la plataforma de forma segura únicamente por HTTPS, el certificado autofirmado se genera de forma dinámica en *runtime* a través de un `entrypoint.sh` en el contenedor `web`. Esto previene que la clave privada quede expuesta en las capas públicas de la imagen subida a Docker Hub.
+3. **Restricción de Privilegios (Usuarios *no-root*)**: Para mitigar posibles ataques de ejecución remota o "escape de contenedor", configuramos explícitamente los Dockerfiles (por ejemplo, en Python) para crear y utilizar usuarios locales (`appuser`) que no tienen permisos de superusuario, mejorando sustancialmente la seguridad.
+4. **Base de Datos Compartida**: Se utilizó un único contenedor MariaDB para hostear las 5 bases de datos, con inicialización automatizada de esquemas y usuarios mediante los scripts `00-databases.sh` alojados en el directorio `/docker-entrypoint-initdb.d`.
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 🏗️ Diagrama de Arquitectura
 
+El siguiente diagrama detalla cómo se encuentra desplegado el stack en nuestra instancia AWS EC2:
+
+```mermaid
+flowchart TD
+    Internet(["Internet (Usuarios)"]) -->|"Solo HTTPS: 443"| EC2_SG
+    
+    subgraph EC2 ["Instancia EC2 AWS (t3.medium)"]
+        EC2_SG["Security Group<br>Puerto 443: Abierto<br>Puerto 80: Cerrado"] --> NGINX
+        
+        subgraph Docker ["Red de Docker (docker-compose)"]
+            NGINX["Contenedor web<br>(NGINX + Vite)"]
+            
+            NGINX -->|"/api/clientes"| Clientes["api-clientes<br>(Python Flask)"]
+            NGINX -->|"/api/pagos"| Pagos["api-pagos<br>(Node.js Express)"]
+            NGINX -->|"/api/facturas"| Facturas["api-facturas<br>(Java Spring Boot)"]
+            NGINX -->|"/api/transacciones"| Transacciones["api-transacciones<br>(Go)"]
+            NGINX -->|"/api/tarjetas"| Tarjetas["api-tarjetas<br>(.NET Minimal API)"]
+
+            Clientes --> DB[("Contenedor db<br>MariaDB")]
+            Pagos --> DB
+            Facturas --> DB
+            Transacciones --> DB
+            Tarjetas --> DB
+            
+            noteDB["1 Instancia MariaDB<br>5 bases de datos<br>db_clientes, db_pagos, etc."] -.- DB
+        end
+    end
+
+    Pagos -.->|"Llamada externa"| API_Cambio["API Tipo de Cambio"]
+    Transacciones -.->|"Llamada externa"| API_Geo["API Geolocalización"]
 ```
-cd existing_repo
-git remote add origin https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+## 🚀 Posibles Mejoras
 
-* [Set up project integrations](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/settings/integrations)
+A futuro, el proyecto se podría mejorar aplicando los siguientes puntos:
 
-## Collaborate with your team
+- **Migrar de un certificado autofirmado a uno emitido por una CA (ej: Let's Encrypt):** De este modo los navegadores no darían alertas de seguridad al acceder a la plataforma. Esto requeriría adquirir un dominio real para la instancia.
+- **Desacoplamiento de la Base de Datos:** Separar la única instancia de MariaDB en múltiples contenedores (o usar un servicio administrado como RDS) de forma que un pico de consumo en un microservicio no arrastre el rendimiento de las demás APIs, eliminando así el único punto de falla (SPOF).
+- **Implementación de Pipelines CI/CD:** Utilizar GitLab CI o GitHub Actions para automatizar el linter de código, la construcción (*build*) de las imágenes Docker y el empuje a Docker Hub de forma automática ante cada *commit*, quitando la carga manual al desarrollador.
+- **Gestión de Secretos en la Nube:** Sustituir la transferencia manual de archivos `.env` por un gestor como AWS Secrets Manager, centralizando la seguridad y facilitando su rotación periódica.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## 🔗 Imágenes en Docker Hub y Otros Archivos
 
-## Test and Deploy
+- [api-clientes](https://hub.docker.com/repository/docker/fededlv/api-clientes/general)
+- [api-facturas](https://hub.docker.com/r/maxiescgit/api-facturas)
+- [api-pagos](https://hub.docker.com/repository/docker/fededlv/api-pagos/general)
+- [api-transacciones](https://hub.docker.com/r/maxiescgit/api-transacciones)
+- [api-tarjetas](https://hub.docker.com/r/franlopezmora/api-tarjetas)
+- [db](https://hub.docker.com/r/franlopezmora/db)
+- [web](https://hub.docker.com/r/maxiescgit/web)
 
-Use the built-in continuous integration in GitLab.
+Documentación adicional generada para el TP:
+- [📄 Documentación de Seguridad (Consolidado y específicos)](SEGURIDAD.md)
+- [📄 Documentación de Errores (Resolución de conflictos)](ERRORES.md)
+- [📄 Configuración de la Instancia AWS EC2](AWS_EC2.md)
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+---
 
-***
+## 📸 Capturas de Pantalla
 
-# Editing this README
+### 1. Imágenes en Docker Hub
+![api-clientes y api-pagos](capturas/img_pagos_clientes.png)
+![api-facturas, api-transacciones y web](capturas/img_web_transacciones.png)
+![api-tarjetas y db](capturas/img_db_tarjetas.png)
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### 2. Estado Contenedores en EC2
+![contenedores en EC2](capturas/estado_contenedores_ec2.png)
 
-## Suggestions for a good README
+### 2. Comprobación del Frontend (ABMs Funcionales)
+![Servicio de Clientes](capturas/serv_clientes.png)
+![Servicio de Pagos](capturas/serv_pagos.png)
+![Servicio de Facturas](capturas/serv_factura.png)
+![Servicio de Tarjetas](capturas/serv_tarjetas.png)
+![Servicio de Transacciones](capturas/serv_transacciones.png)
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### 3. Pruebas por Consola (Curls HTTPS)
+![Pruebas curl](capturas/curls.png)
 
-## Name
-Choose a self-explaining name for your project.
+### 4. Automatización con deploy.sh
+![Script 1](capturas/scripts1.png)
+![Script 2](capturas/script2.png)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+---
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## 💡 Preguntas Teóricas ("Para pensar / responder")
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+**1. ¿Qué ventajas y qué desventajas tiene compartir una sola instancia de MariaDB para los 5 microservicios, en vez de un contenedor de DB por microservicio?**
+- **Ventajas:** Consume drásticamente menos recursos en el servidor (memoria RAM y CPU de la EC2), ya que no es necesario levantar 5 motores completos de base de datos en paralelo. También es más fácil de mantener e inicializar localmente.
+- **Desventajas:** Genera un único punto de fallo (*Single Point Of Failure*). Si la instancia de base de datos falla o se cae, se rompen los 5 microservicios simultáneamente. Además, una alta carga en transacciones de la tabla de una API afectará los recursos de E/S del motor y perjudicará la respuesta de los demás microservicios.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+**2. ¿Qué microservicios necesitan un Dockerfile multistage para tener una imagen final liviana, y cuáles no lo necesitan tanto? ¿Por qué?**
+- **Necesitan multistage (Lenguajes Compilados):** Java (`api-facturas`), Go (`api-transacciones`), .NET (`api-tarjetas`) y el frontend con Vite (`web`). Esto ocurre porque para compilar se necesitan herramientas o SDKs pesados (como Maven, Go SDK o Node.js para Vite), pero la imagen que corre en producción solo necesita el artefacto binario generado, la carpeta `dist/` estática o un entorno ligero como un JRE o Alpine, ahorrando decenas o cientos de MBs.
+- **No lo necesitan tanto (Lenguajes Interpretados):** Python (`api-clientes`) y Node.js en backend (`api-pagos`). Dado que el intérprete necesita el código fuente y las herramientas para ejecutarse en tiempo real, el motor base debe estar presente en la imagen final sí o sí (ejemplo: runtime de Node.js o el intérprete de Python completo), por lo que las diferencias de peso no son tan abismales aunque se usen *builders* para instalar dependencias.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**3. `api-pagos` y `api-transacciones` dependen de una API pública externa. ¿Qué pasa con el ABM si esa API externa está caída? ¿Cómo lo manejaron en el código?**
+- Si la API externa pública falla (por rate limits o caídas del servicio), **el ABM no se rompe**. Estos microservicios fueron programados de manera resiliente: cuando detectan el error al realizar la petición externa, capturan la excepción y dejan el campo enriquecido en blanco o lo omiten, pero permiten que el flujo principal continúe guardando el registro base de forma exitosa en la base de datos MariaDB. Esto se evidenció al cambiar de proveedor temporalmente por bloqueos de IP.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**4. En la EC2, ¿cómo evitaron subir las contraseñas de la base de datos (y el certificado TLS) al repositorio git?**
+- **Para las contraseñas de DB:** Se manejaron mediante archivos locales de entorno (`.env`) que fueron agregados de inmediato al `.gitignore`. Estos archivos `.env` se inyectaron directamente por configuración del `docker-compose.yml` (`env_file`) y se enviaron a la EC2 por fuera de git (utilizando conexiones remotas por SCP (`scp -i ...`)).
+- **Para el certificado TLS:** En lugar de generarlo manualmente y agregarlo al repo, o crearlo dentro del Dockerfile (lo cual lo incrustaría en la imagen en Docker Hub), se escribió un script *bash* en un `entrypoint.sh`. El certificado `cert.pem` y la llave `key.pem` se generan bajo demanda (*runtime*) en el momento que arranca el contenedor NGINX dentro de la EC2, asegurando que nunca toquen el repositorio ni el registro público.
