@@ -1,122 +1,298 @@
-# TP 2026 - DevOps - Grupo 16
+# TP 2026 — DevOps — Grupo 16
+### Dockerización y despliegue de microservicios en AWS EC2 — *FinTech Nova*
 
-## 👥 Integrantes
-
-- de la Vega, Federico Agustín - 95680
-- Escobar, Máximo - 93052
-- López Mora, Francisco -  96274
-- Alfonso, Francisco - 96742
-
-## 📝 Introducción y Decisiones de Diseño
-
-El presente proyecto consistió en la dockerización, orquestación y despliegue de una arquitectura de microservicios políglota para *FinTech Nova*. El sistema cuenta con **6 microservicios**: un frontend construido en Vite y servido mediante NGINX, y 5 APIs backend desarrolladas en diferentes tecnologías (Python, Node.js, Java, Go y .NET).
-
-Para llevar a cabo el despliegue en la instancia EC2 de AWS, se tomaron las siguientes decisiones de diseño:
-
-1. **Gestión de Secretos y `.env`**: Los datos sensibles y contraseñas no están hardcodeados en el código ni en el `docker-compose.yml`. Se administran a través de archivos `.env` que se excluyen del repositorio usando `.gitignore` y se copiaron de manera segura vía SCP hacia la EC2.
-2. **Generación de TLS en Runtime**: Para cumplir con el requerimiento estricto de exponer la plataforma de forma segura únicamente por HTTPS, el certificado autofirmado se genera de forma dinámica en *runtime* a través de un `entrypoint.sh` en el contenedor `web`. Esto previene que la clave privada quede expuesta en las capas públicas de la imagen subida a Docker Hub.
-3. **Restricción de Privilegios (Usuarios *no-root*)**: Para mitigar posibles ataques de ejecución remota o "escape de contenedor", configuramos explícitamente los Dockerfiles (por ejemplo, en Python) para crear y utilizar usuarios locales (`appuser`) que no tienen permisos de superusuario, mejorando sustancialmente la seguridad.
-4. **Base de Datos Compartida**: Se utilizó un único contenedor MariaDB para hostear las 5 bases de datos, con inicialización automatizada de esquemas y usuarios mediante los scripts `00-databases.sh` alojados en el directorio `/docker-entrypoint-initdb.d`.
-
-## 🏗️ Diagrama de Arquitectura
-
-El siguiente diagrama detalla cómo se encuentra desplegado el stack en nuestra instancia AWS EC2:
-
-```mermaid
-flowchart TD
-    Internet(["Internet (Usuarios)"]) -->|"Solo HTTPS: 443"| EC2_SG
-    
-    subgraph EC2 ["Instancia EC2 AWS (t3.medium)"]
-        EC2_SG["Security Group<br>Puerto 443: Abierto<br>Puerto 80: Cerrado"] --> NGINX
-        
-        subgraph Docker ["Red de Docker (docker-compose)"]
-            NGINX["Contenedor web<br>(NGINX + Vite)"]
-            
-            NGINX -->|"/api/clientes"| Clientes["api-clientes<br>(Python Flask)"]
-            NGINX -->|"/api/pagos"| Pagos["api-pagos<br>(Node.js Express)"]
-            NGINX -->|"/api/facturas"| Facturas["api-facturas<br>(Java Spring Boot)"]
-            NGINX -->|"/api/transacciones"| Transacciones["api-transacciones<br>(Go)"]
-            NGINX -->|"/api/tarjetas"| Tarjetas["api-tarjetas<br>(.NET Minimal API)"]
-
-            Clientes --> DB[("Contenedor db<br>MariaDB")]
-            Pagos --> DB
-            Facturas --> DB
-            Transacciones --> DB
-            Tarjetas --> DB
-            
-            noteDB["1 Instancia MariaDB<br>5 bases de datos<br>db_clientes, db_pagos, etc."] -.- DB
-        end
-    end
-
-    Pagos -.->|"Llamada externa"| API_Cambio["API Tipo de Cambio"]
-    Transacciones -.->|"Llamada externa"| API_Geo["API Geolocalización"]
-```
-
-## 🚀 Posibles Mejoras
-
-A futuro, el proyecto se podría mejorar aplicando los siguientes puntos:
-
-- **Migrar de un certificado autofirmado a uno emitido por una CA (ej: Let's Encrypt):** De este modo los navegadores no darían alertas de seguridad al acceder a la plataforma. Esto requeriría adquirir un dominio real para la instancia.
-- **Desacoplamiento de la Base de Datos:** Separar la única instancia de MariaDB en múltiples contenedores (o usar un servicio administrado como RDS) de forma que un pico de consumo en un microservicio no arrastre el rendimiento de las demás APIs, eliminando así el único punto de falla (SPOF).
-- **Implementación de Pipelines CI/CD:** Utilizar GitLab CI o GitHub Actions para automatizar el linter de código, la construcción (*build*) de las imágenes Docker y el empuje a Docker Hub de forma automática ante cada *commit*, quitando la carga manual al desarrollador.
-- **Gestión de Secretos en la Nube:** Sustituir la transferencia manual de archivos `.env` por un gestor como AWS Secrets Manager, centralizando la seguridad y facilitando su rotación periódica.
-
-## 🔗 Imágenes en Docker Hub y Otros Archivos
-
-- [api-clientes](https://hub.docker.com/repository/docker/fededlv/api-clientes/general)
-- [api-facturas](https://hub.docker.com/r/maxiescgit/api-facturas)
-- [api-pagos](https://hub.docker.com/repository/docker/fededlv/api-pagos/general)
-- [api-transacciones](https://hub.docker.com/r/maxiescgit/api-transacciones)
-- [api-tarjetas](https://hub.docker.com/r/franlopezmora/api-tarjetas)
-- [db](https://hub.docker.com/r/franlopezmora/db)
-- [web](https://hub.docker.com/r/maxiescgit/web)
-
-Documentación adicional generada para el TP:
-- [📄 Documentación de Seguridad (Consolidado y específicos)](SEGURIDAD.md)
-- [📄 Documentación de Errores (Resolución de conflictos)](ERRORES.md)
-- [📄 Configuración de la Instancia AWS EC2](AWS_EC2.md)
+| Integrante | Legajo |
+|---|---|
+| de la Vega, Federico Agustín | 95680 |
+| Escobar, Máximo | 93052 |
+| López Mora, Francisco | 96274 |
+| Alfonso, Francisco | 96742 |
 
 ---
 
-## 📸 Capturas de Pantalla
+## 📑 Índice
 
-### 1. Imágenes en Docker Hub
+1. [Introducción](#1-introducción)
+2. [Arquitectura desplegada](#2-arquitectura-desplegada)
+3. [Microservicios](#3-microservicios)
+4. [Dockerización](#4-dockerización)
+5. [Orquestación con docker-compose](#5-orquestación-con-docker-compose)
+6. [HTTPS y certificado TLS](#6-https-y-certificado-tls)
+7. [Gestión de secretos](#7-gestión-de-secretos)
+8. [Despliegue en AWS EC2](#8-despliegue-en-aws-ec2)
+9. [Automatización (scripts)](#9-automatización-scripts)
+10. [Evidencia de funcionamiento](#10-evidencia-de-funcionamiento)
+11. [Preguntas teóricas](#11-preguntas-teóricas)
+12. [Posibles mejoras](#12-posibles-mejoras)
+13. [Imágenes en Docker Hub y documentación](#13-imágenes-en-docker-hub-y-documentación)
+
+---
+
+## 1. Introducción
+
+El proyecto consistió en **dockerizar, orquestar y desplegar** una arquitectura de microservicios políglota para *FinTech Nova*, sin modificar la lógica de negocio.
+
+El stack tiene:
+- **1 frontend** (`web`): Vite + NGINX, única puerta de entrada, solo por **HTTPS**.
+- **5 APIs** en lenguajes distintos: Python, Node.js, Java, Go y .NET.
+- **1 base de datos** MariaDB: un solo contenedor con **5 bases** (una por API).
+
+Todo corre en **una única instancia EC2** (`t3.medium`, Amazon Linux 2023). Las imágenes se bajan de **Docker Hub**, ninguna se buildea en la EC2.
+
+### Decisiones de diseño principales
+
+| Decisión | Por qué |
+|---|---|
+| TLS termina en NGINX (`web`) | Un solo punto de entrada cifrado. Las APIs hablan HTTP puro dentro de la red Docker. |
+| Certificado generado en **runtime** | La clave privada no queda embebida en la imagen pública de Docker Hub. |
+| Secretos en archivos `.env` (`env_file`) | Nada hardcodeado en el código ni en el compose. Los `.env` están en `.gitignore`. |
+| Una sola instancia de MariaDB | Ahorra RAM/CPU en una EC2 chica. Se inicializa sola con `db/init-scripts/`. |
+| Builds multistage | Las imágenes finales llevan solo el runtime y el artefacto, no el SDK. |
+| Límites de recursos por servicio | 7 contenedores en 4 GB de RAM: el heap de la JVM se limita con `-Xmx256m`. |
+
+---
+
+## 2. Arquitectura desplegada
+
+```mermaid
+flowchart TD
+    Internet(["Internet (usuarios)"]) -->|"HTTPS :443"| SG
+
+    subgraph EC2 ["AWS EC2 t3.medium — Amazon Linux 2023"]
+        SG["Security Group tp-devops-https<br>22: solo IP del grupo<br>443: 0.0.0.0/0<br>80: CERRADO"] --> NGINX
+
+        subgraph NET ["Red Docker: tp-network (bridge)"]
+            NGINX["web<br>NGINX + Vite<br>TLS self-signed (runtime)"]
+
+            NGINX -->|"/api/clientes"| C["api-clientes<br>Python Flask"]
+            NGINX -->|"/api/pagos"| P["api-pagos<br>Node.js Express"]
+            NGINX -->|"/api/facturas"| F["api-facturas<br>Java Spring Boot"]
+            NGINX -->|"/api/transacciones"| T["api-transacciones<br>Go"]
+            NGINX -->|"/api/tarjetas"| TJ["api-tarjetas<br>.NET Minimal API"]
+
+            C --> DB
+            P --> DB
+            F --> DB
+            T --> DB
+            TJ --> DB
+            DB[("db — MariaDB 11.8<br>db_clientes · db_pagos · db_facturas<br>db_transacciones · db_tarjetas")]
+            VOL[["volumen db-data"]] -.- DB
+        end
+    end
+
+    P -.->|"HTTPS saliente"| EXT1["open.er-api.com<br>(tipo de cambio ARS→USD)"]
+    T -.->|"HTTPS saliente"| EXT2["ipwho.is<br>(geolocalización de IP)"]
+```
+
+- Solo `web` publica un puerto al host (`443:443`). Las APIs y la DB **no** se ven desde afuera.
+- Las APIs llegan a la DB por el nombre del servicio (`DB_HOST=db`), usando el DNS interno de Docker.
+
+---
+
+## 3. Microservicios
+
+| Servicio | Stack | Base de datos | API externa | Puerto interno |
+|---|---|---|---|---|
+| `web` | Vite (JS) + NGINX | — | — | 443 (publicado) |
+| `api-clientes` | Python 3.11 / Flask | `db_clientes` | — | 8080 |
+| `api-pagos` | Node.js 20 / Express | `db_pagos` | ✅ tipo de cambio | 8080 |
+| `api-facturas` | Java 21 / Spring Boot / Maven | `db_facturas` | — | 8080 |
+| `api-transacciones` | Go 1.22 / net/http | `db_transacciones` | ✅ geolocalización | 8080 |
+| `api-tarjetas` | .NET 8 / Minimal API | `db_tarjetas` | — | 8080 |
+| `db` | MariaDB `11.8.9-ubi9` | las 5 | — | 3306 |
+
+---
+
+## 4. Dockerización
+
+Cada servicio tiene su `Dockerfile` y su `.dockerignore`. Todos los builds se corren **desde la raíz del repo** (`-f <servicio>/Dockerfile .`).
+
+| Servicio | Multistage | Imagen de build | Imagen final | Notas |
+|---|:---:|---|---|---|
+| `web` | ✅ | `node:20-alpine` | `nginx:alpine` | Copia solo `dist/`, el `nginx.conf` y el `entrypoint.sh`. |
+| `api-clientes` | ✅ | `python:3.11-slim` | `python:3.11-slim` | venv en `/opt/venv`, usuario no-root `appuser`. |
+| `api-pagos` | — | — | `node:20-alpine` | `npm ci --only=production`, usuario no-root `node`. |
+| `api-facturas` | ✅ | `maven:3.9-eclipse-temurin-21` | `eclipse-temurin:21-jre` | Las dependencias se resuelven antes de copiar `src/` (aprovecha la caché). JVM con `-Xmx256m`. |
+| `api-transacciones` | ✅ | `golang:1.22` | `alpine` | Binario estático (`CGO_ENABLED=0`). La imagen final lleva solo el binario. |
+| `api-tarjetas` | ✅ | `dotnet/sdk:8.0` | `dotnet/aspnet:8.0` | `dotnet publish -c Release`, corre con `$APP_UID` (no-root). |
+| `db` | — | — | `mariadb:11.8.9-ubi9` | Copia `init-scripts/` a `/docker-entrypoint-initdb.d`, corre como `mysql`. |
+
+**¿Por qué multistage?** En los lenguajes compilados (Java, Go, .NET y Vite) el SDK pesa cientos de MB y en producción no hace falta. En la imagen final queda solo el `.jar`, el binario, el `publish/` o el `dist/`.
+
+---
+
+## 5. Orquestación con docker-compose
+
+El [`docker-compose.yml`](docker-compose.yml) cumple con:
+
+- **Solo `image:`** desde Docker Hub (sin `build:`).
+- **Red compartida** `tp-network` (bridge) para los 7 contenedores.
+- **`env_file`** por servicio, centralizados en `envs/`.
+- **`depends_on: db`** en las APIs, y `web` depende de las 5 APIs.
+- **`restart: always`** en todos.
+- **Volumen persistente** `db-data` para MariaDB.
+- **Límites de recursos** (`deploy.resources.limits`):
+
+| Servicio | CPU | Memoria |
+|---|---|---|
+| db | 0.5 | 512 MB |
+| api-facturas | 0.5 | 512 MB |
+| api-clientes | 0.25 | 256 MB |
+| api-pagos | 0.25 | 256 MB |
+| api-tarjetas | 0.25 | 256 MB |
+| api-transacciones | 0.25 | 128 MB |
+| web | 0.25 | 128 MB |
+
+Java es el que más memoria pide, por eso tiene 512 MB y el heap acotado a 256 MB (deja margen para metaspace y threads). Go, con un binario estático, anda bien con 128 MB.
+
+---
+
+## 6. HTTPS y certificado TLS
+
+- NGINX escucha **solo en `443 ssl`**. El puerto 80 no existe en el `nginx.conf`, ni en el compose, ni en el Security Group.
+- El certificado autofirmado se genera **en runtime**, en [`web/entrypoint.sh`](web/entrypoint.sh):
+
+```sh
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /etc/nginx/ssl/key.pem -out /etc/nginx/ssl/cert.pem \
+  -subj "/CN=tp-devops-grupo16"
+nginx -t && exec nginx -g 'daemon off;'
+```
+
+- **¿Por qué en runtime y no en build-time?** Si se genera en el `Dockerfile`, la clave privada queda en una capa de la imagen pública y cualquiera puede descargarla. En runtime se crea al arrancar el contenedor y nunca pasa por git ni por Docker Hub.
+- `*.pem`, `*.key` y `*.crt` además están en el `.gitignore`.
+- La advertencia del navegador por certificado no confiable es esperada ([captura](capturas/advertencia_tls.png)).
+
+---
+
+## 7. Gestión de secretos
+
+- Las credenciales de la DB viven en `envs/*.env` (`db.env`, `api-*.env`). En el repo solo están los `env.example`, como plantilla.
+- `.gitignore` excluye `*.env`, `.env` y `.env.*`, y deja pasar únicamente los `.env.example`.
+- `deploy.sh` lleva la carpeta `envs/` a la EC2 por **SCP**, nunca por git.
+- El compose las inyecta con `env_file:`. No hay ninguna contraseña escrita en el YAML.
+
+Más detalle: ver los `SEGURIDAD.md` de cada servicio.
+
+---
+
+## 8. Despliegue en AWS EC2
+
+| Dato | Valor (última sesión: 06/10/2026) |
+|---|---|
+| Instancia | `tp-devops-2026-ec2` — `t3.medium` |
+| SO | Amazon Linux 2023 |
+| Región / AZ | `us-east-1` / `us-east-1a` |
+| IP pública | `44.202.101.129` |
+| Security Group | `tp-devops-https`: 22 (solo IP del grupo), 443 (0.0.0.0/0), **80 cerrado** |
+| Acceso | SSH con `ec2-user` + `vockey.pem` |
+
+Configuración completa (VPC, subnet, reglas de entrada y salida, preparación de la instancia): **[AWS_EC2.md](AWS_EC2.md)**.
+
+---
+
+## 9. Automatización (scripts)
+
+### `build_and_push.sh`
+Buildea las 7 imágenes desde la raíz y las sube a Docker Hub.
+```sh
+./build_and_push.sh <usuario-dockerhub>
+```
+
+### `deploy.sh`
+Deja una instancia **nueva** lista y el stack levantado, de punta a punta:
+```sh
+./deploy.sh <IP_EC2> <ruta_key.pem>
+```
+1. **Provisiona** la instancia: instala Docker y el plugin de Compose si no están, y agrega `ec2-user` al grupo `docker`.
+2. **Copia** por SCP el `docker-compose.yml`, la carpeta `envs/` y `db/init-scripts/`.
+3. **Despliega**: `docker compose pull` + `docker compose up -d`.
+4. **Smoke tests**: hace `curl -k` a `/` y a los 5 `/api/*`, con **reintentos** (12 × 5 s) hasta recibir `200`. Así se cubre el arranque lento de Spring Boot.
+
+Esto responde a la limitación del Learner Lab: cada sesión trae IP, SG y llaves nuevas.
+
+---
+
+## 10. Evidencia de funcionamiento
+
+### 10.1 Imágenes en Docker Hub
 ![api-clientes y api-pagos](capturas/img_pagos_clientes.png)
 ![api-facturas, api-transacciones y web](capturas/img_web_transacciones.png)
 ![api-tarjetas y db](capturas/img_db_tarjetas.png)
 
-### 2. Estado Contenedores en EC2
-![contenedores en EC2](capturas/estado_contenedores_ec2.png)
+### 10.2 Configuración de la EC2
+![Detalle de la instancia](capturas/ec2_instance_details.png)
+![Resumen de la instancia](capturas/ec2_instance_summary.png)
+![Networking](capturas/ec2_networking.png)
+![Security Group](capturas/ec2_security.png)
 
-### 2. Comprobación del Frontend (ABMs Funcionales)
-![Servicio de Clientes](capturas/serv_clientes.png)
-![Servicio de Pagos](capturas/serv_pagos.png)
-![Servicio de Facturas](capturas/serv_factura.png)
-![Servicio de Tarjetas](capturas/serv_tarjetas.png)
-![Servicio de Transacciones](capturas/serv_transacciones.png)
+### 10.3 Contenedores corriendo en la EC2
+![docker compose ps](capturas/estado_contenedores_ec2.png)
 
-### 3. Pruebas por Consola (Curls HTTPS)
-![Pruebas curl](capturas/curls.png)
+### 10.4 Pruebas por consola (curl HTTPS)
+![curls](capturas/curls.png)
 
-### 4. Automatización con deploy.sh
-![Script 1](capturas/scripts1.png)
-![Script 2](capturas/script2.png)
+### 10.5 Frontend: ABM de las 5 entidades
+![Advertencia TLS](capturas/advertencia_tls.png)
+![Clientes](capturas/serv_clientes.png)
+![Pagos](capturas/serv_pagos.png)
+![Facturas](capturas/serv_factura.png)
+![Tarjetas](capturas/serv_tarjetas.png)
+![Transacciones](capturas/serv_transacciones.png)
+
+### 10.6 Ejecución de deploy.sh
+![deploy.sh parte 1](capturas/scripts1.png)
+![deploy.sh parte 2](capturas/script2.png)
 
 ---
 
-## 💡 Preguntas Teóricas ("Para pensar / responder")
+## 11. Preguntas teóricas
 
-**1. ¿Qué ventajas y qué desventajas tiene compartir una sola instancia de MariaDB para los 5 microservicios, en vez de un contenedor de DB por microservicio?**
-- **Ventajas:** Consume drásticamente menos recursos en el servidor (memoria RAM y CPU de la EC2), ya que no es necesario levantar 5 motores completos de base de datos en paralelo. También es más fácil de mantener e inicializar localmente.
-- **Desventajas:** Genera un único punto de fallo (*Single Point Of Failure*). Si la instancia de base de datos falla o se cae, se rompen los 5 microservicios simultáneamente. Además, una alta carga en transacciones de la tabla de una API afectará los recursos de E/S del motor y perjudicará la respuesta de los demás microservicios.
+**1. ¿Ventajas y desventajas de una sola instancia de MariaDB para los 5 microservicios?**
+- ✅ Consume mucha menos RAM y CPU que 5 motores en paralelo (clave en una `t3.medium`). Es un solo contenedor para inicializar, respaldar y mantener.
+- ❌ Es un **único punto de falla**: si la DB cae, caen las 5 APIs. Además, la carga de una API (I/O, conexiones) afecta a las demás, y se pierde parte del aislamiento entre microservicios.
 
-**2. ¿Qué microservicios necesitan un Dockerfile multistage para tener una imagen final liviana, y cuáles no lo necesitan tanto? ¿Por qué?**
-- **Necesitan multistage (Lenguajes Compilados):** Java (`api-facturas`), Go (`api-transacciones`), .NET (`api-tarjetas`) y el frontend con Vite (`web`). Esto ocurre porque para compilar se necesitan herramientas o SDKs pesados (como Maven, Go SDK o Node.js para Vite), pero la imagen que corre en producción solo necesita el artefacto binario generado, la carpeta `dist/` estática o un entorno ligero como un JRE o Alpine, ahorrando decenas o cientos de MBs.
-- **No lo necesitan tanto (Lenguajes Interpretados):** Python (`api-clientes`) y Node.js en backend (`api-pagos`). Dado que el intérprete necesita el código fuente y las herramientas para ejecutarse en tiempo real, el motor base debe estar presente en la imagen final sí o sí (ejemplo: runtime de Node.js o el intérprete de Python completo), por lo que las diferencias de peso no son tan abismales aunque se usen *builders* para instalar dependencias.
+**2. ¿Qué servicios necesitan multistage y cuáles no tanto?**
+- **Lo necesitan** los compilados: Java, Go, .NET y la web con Vite. Para compilar hacen falta Maven/JDK, el Go SDK, el .NET SDK o Node, pero para correr alcanza con un JRE, un binario, el runtime `aspnet` o NGINX sirviendo `dist/`.
+- **No tanto** los interpretados: Python y Node backend. El intérprete tiene que estar en la imagen final igual, así que la ganancia es menor, aunque en Python se usó un builder para el venv.
 
-**3. `api-pagos` y `api-transacciones` dependen de una API pública externa. ¿Qué pasa con el ABM si esa API externa está caída? ¿Cómo lo manejaron en el código?**
-- Si la API externa pública falla (por rate limits o caídas del servicio), **el ABM no se rompe**. Estos microservicios fueron programados de manera resiliente: cuando detectan el error al realizar la petición externa, capturan la excepción y dejan el campo enriquecido en blanco o lo omiten, pero permiten que el flujo principal continúe guardando el registro base de forma exitosa en la base de datos MariaDB. Esto se evidenció al cambiar de proveedor temporalmente por bloqueos de IP.
+**3. Si la API externa está caída, ¿qué pasa con el ABM?**
+- **No se rompe.** `api-pagos` y `api-transacciones` capturan el error de la llamada externa (con timeout de 5 s en Go) y guardan el registro igual, con el campo enriquecido vacío.
+- Lo vimos en la práctica: `ipapi.co` limitaba por rate limit a las IPs de AWS y las transacciones se guardaban con `pais` vacío. Se migró a `ipwho.is` (ver [ERRORES.md](ERRORES.md)).
 
-**4. En la EC2, ¿cómo evitaron subir las contraseñas de la base de datos (y el certificado TLS) al repositorio git?**
-- **Para las contraseñas de DB:** Se manejaron mediante archivos locales de entorno (`.env`) que fueron agregados de inmediato al `.gitignore`. Estos archivos `.env` se inyectaron directamente por configuración del `docker-compose.yml` (`env_file`) y se enviaron a la EC2 por fuera de git (utilizando conexiones remotas por SCP (`scp -i ...`)).
-- **Para el certificado TLS:** En lugar de generarlo manualmente y agregarlo al repo, o crearlo dentro del Dockerfile (lo cual lo incrustaría en la imagen en Docker Hub), se escribió un script *bash* en un `entrypoint.sh`. El certificado `cert.pem` y la llave `key.pem` se generan bajo demanda (*runtime*) en el momento que arranca el contenedor NGINX dentro de la EC2, asegurando que nunca toquen el repositorio ni el registro público.
+**4. ¿Cómo evitaron subir contraseñas y certificado al repo?**
+- **Contraseñas:** en archivos `.env` ignorados por git, inyectados con `env_file` y copiados a la EC2 por SCP.
+- **Certificado:** se genera en runtime con `entrypoint.sh`, así que nunca existe en el repo ni en la imagen. Además `*.pem` y `*.key` están en `.gitignore`.
+
+---
+
+## 12. Posibles mejoras
+
+- **Certificado de una CA real** (Let's Encrypt) con un dominio propio, para que no aparezca la advertencia del navegador.
+- **Usuario no-root en todas las imágenes**: falta en `api-facturas` y `api-transacciones`, y en Go se podría usar `scratch` o `distroless`.
+- **Healthchecks** en el compose (`depends_on: condition: service_healthy`), para que las APIs esperen a que MariaDB esté lista de verdad.
+- **Desacoplar la DB**: una por servicio, o un servicio administrado como RDS, para eliminar el punto único de falla.
+- **CI/CD** (GitHub/GitLab Actions): build, escaneo con Trivy y push automático en cada commit.
+- **Gestor de secretos** (AWS Secrets Manager / SSM Parameter Store) en lugar de copiar `.env` por SCP.
+- **Tags inmutables por commit** en vez de versiones manuales.
+
+---
+
+## 13. Imágenes en Docker Hub y documentación
+
+### Imágenes
+| Servicio | Imagen |
+|---|---|
+| web | [maxiescgit/web:1.0.1](https://hub.docker.com/r/maxiescgit/web) |
+| api-clientes | [fededlv/api-clientes:1.0.0](https://hub.docker.com/r/fededlv/api-clientes) |
+| api-pagos | [fededlv/api-pagos:1.0.0](https://hub.docker.com/r/fededlv/api-pagos) |
+| api-facturas | [maxiescgit/api-facturas:1.0.0](https://hub.docker.com/r/maxiescgit/api-facturas) |
+| api-transacciones | [maxiescgit/api-transacciones:1.0.1](https://hub.docker.com/r/maxiescgit/api-transacciones) |
+| api-tarjetas | [franlopezmora/api-tarjetas:1.0.0](https://hub.docker.com/r/franlopezmora/api-tarjetas) |
+| db | [franlopezmora/db:1.0.0](https://hub.docker.com/r/franlopezmora/db) |
+
+### Documentación
+- 🛠️ [ERRORES.md](ERRORES.md): errores encontrados y cómo se resolvieron
+- 🔒 SEGURIDAD.md: [api-clientes](api-clientes/SEGURIDAD.md) · [api-pagos](api-pagos/SEGURIDAD.md) · [api-facturas](api-facturas/SEGURIDAD.md) · [api-transacciones](api-transacciones/SEGURIDAD.md) · [web](web/SEGURIDAD.md)
+- ☁️ [AWS_EC2.md](AWS_EC2.md): configuración de la instancia
+- 📄 [enunciado-tp.md](enunciado-tp.md): consigna original
