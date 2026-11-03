@@ -3,7 +3,7 @@
 ABM de transacciones de *FinTech Nova*, escrito con la librería estándar de Go
 (`net/http` + `database/sql`, sin frameworks). Usa la base `db_transacciones` (misma instancia
 compartida de MariaDB que las otras 4, ver `../db/`). Al crear o modificar una transacción, esta
-API llama a una **API pública externa** (`https://ipapi.co`, sin API key) para geolocalizar la
+API llama a una **API pública externa** (`https://ipwho.is`, sin API key) para geolocalizar la
 IP de origen y completar el campo `pais`. Si esa API externa no responde, la transacción se
 guarda igual con `pais: ""` (ver `geolocation.go`).
 
@@ -55,7 +55,7 @@ multistage acá te puede dejar una imagen final buscando solo `FROM scratch` o `
 - **Stage build:** `golang:1.22-alpine` — descarga modulos, compila con `CGO_ENABLED=0 GOOS=linux go build -o api-transacciones .`.
 - **Stage runtime:** `alpine:3.19` — solo el binario compilado. Imagen final ~15MB.
 - `CGO_ENABLED=0` es obligatorio para que el binario sea estatico y compatible con Alpine (que usa musl, no glibc).
-- El contenedor necesita salida a internet en runtime para llamar a `ipapi.co`.
+- El contenedor necesita salida a internet en runtime para llamar a `ipwho.is`.
 - Usuario no-root: se crea `appuser` con `adduser -S` y se ejecuta con `USER appuser`.
 
 ### Variables de entorno requeridas
@@ -69,7 +69,7 @@ multistage acá te puede dejar una imagen final buscando solo `FROM scratch` o `
 | PORT | 8080 |
 
 ### Imagen en Docker Hub
-`<usuario>/api-transacciones:1.0.0`
+`<usuario>/api-transacciones:1.0.1`
 
 ### Build y run manual
 ```sh
