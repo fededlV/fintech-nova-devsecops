@@ -58,25 +58,25 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte IV.1 (fila 1)
   - **Criterio de cumplimiento verificable:** Ejecución local de Gitleaks sobre `git log --all` finalizada con `exit code 0` (0 leaks detectados en todo el historial de commits) o protocolo de rotación documentado en `SEGURIDAD.md` y `ERRORES.md`.
 
-- [ ] **Tarea 0.2 — Relevamiento de tags actuales, registro de digests de la Parte 1 y publicación del tag inmutable `:parte1` en Docker Hub (`fededlV`)**
+- [x] **Tarea 0.2 — Relevamiento de tags actuales, registro de digests de la Parte 1 y publicación del tag inmutable `:parte1` en Docker Hub (`fededlV`)**
   - **Responsable:** `[YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.1, Parte V.2.A.2
-  - **Criterio de cumplimiento verificable:** Archivo [`docs/evidencia/parte1-digests.md`](evidencia/parte1-digests.md) versionado con los 7 `RepoDigests` (`sha256:...`) verificados y las 7 imágenes publicadas y accesibles como `docker.io/fededlv/<servicio>:parte1` antes de la primera corrida de `promote-images`.
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.1, Parte V.2.A.2, Preguntas abiertas §1.2
+  - **Criterio de cumplimiento verificable:** Archivo [`docs/evidencia/parte1-digests.md`](evidencia/parte1-digests.md) versionado con los 7 `RepoDigests` (`sha256:...`) verificados y las 7 imágenes publicadas y accesibles como `docker.io/fededlv/<servicio>:parte1` antes de la primera corrida de `promote-images`. *(Completado el 2026-11-07)*.
 
 - [ ] **Tarea 0.3 — Creación de Personal Access Tokens (`DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`) en la cuenta `fededlV` de Docker Hub**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.3, Parte V.3.A
   - **Criterio de cumplimiento verificable:** Ambos tokens creados en Docker Hub con vencimiento posterior al cierre de la materia y probados con `docker login --password-stdin`.
 
-- [ ] **Tarea 0.4 — Relevamiento de versiones vigentes de runtimes con soporte en calendarios oficiales**
+- [x] **Tarea 0.4 — Relevamiento de versiones vigentes de runtimes con soporte en calendarios oficiales**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.4, Parte V.1.A.1, Preguntas abiertas §1.1
-  - **Criterio de cumplimiento verificable:** Tabla de la Sección I.4 de `docs/ESPECIFICACION.md` completada sin `[VERIFICAR]` pendientes para Node.js, NGINX, Go, Alpine Linux, .NET, Eclipse Temurin, Python y MariaDB, con fecha de fin de soporte posterior a la defensa del TP y URL oficial verificada.
+  - **Criterio de cumplimiento verificable:** Tabla de la Sección I.4 de `docs/ESPECIFICACION.md` completada sin `[VERIFICAR]` pendientes para Node.js, NGINX, Go, Alpine Linux, .NET, Eclipse Temurin, Python y MariaDB, con fecha de fin de soporte posterior a la defensa del TP y URL oficial verificada. *(Completado el 2026-11-07)*.
 
 - [ ] **Tarea 0.5 — Configuración de ramas/tags protegidos, variables de CI/CD en GitLab UI y token de API para el script de sesión**
   - **Responsable:** `[YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A
-  - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab; variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A, Preguntas abiertas §2.5
+  - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab (rama `develop` ya creada, activa y sincronizada); variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
 
 - [ ] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
