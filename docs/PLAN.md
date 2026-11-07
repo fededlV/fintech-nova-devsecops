@@ -80,7 +80,8 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 - [ ] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8, Preguntas abiertas §1.3
+  - **Base del pipeline:** se reemplaza el `.gitlab-ci.yml` v2.1 de la rama `test/fase0-diagnostico` por uno nuevo que toma la estructura de [`gitlab-ci-ejemplo.yml`](../gitlab-ci-ejemplo.yml) (runners, `ALUMNO`, login por stdin) y cumple las reglas de `CLAUDE.md`: guardas `CI_REGISTRY`/`ALUMNO`, nombre plano `$CI_REGISTRY/fase0-diag-$ALUMNO:$CI_COMMIT_SHORT_SHA`, sin `allow_failure`, sin `:latest`, herramientas fijadas según Preguntas abiertas §2.1 y `docker logout` en `after_script`.
   - **Criterio de cumplimiento verificable:** Pipeline de diagnóstico ejecutado en la rama `test/fase0-diagnostico` con resultados `RESULT:` registrados para: (1) las 16 filas de la matriz de conectividad saliente desde `runner-without-dind` (con nota de impacto y acción para cualquier destino con `FALLO`), (2) `docker push` exitoso de `$CI_REGISTRY/fase0-diag-grupo16:<tag>` sin `denied`/`unauthorized`, (3) necesidad o no de `CA_CERTIFICATE` en Docker y Trivy contra `$CI_REGISTRY`, (4) soporte de `environment: { action: verify }`, (5) alcance de `trivy config` y (6) puerto libre `WEB_HTTPS_PORT`, ruta de trabajo y recursos en `docker-alumnos01`.
 
 - [ ] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
