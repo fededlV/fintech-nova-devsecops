@@ -68,7 +68,7 @@ Validación local previa al push: yamllint sin errores, y la clasificación de l
 - Su scope tiene que ser `*`, porque el job no declara ningún entorno.
 - Alternativa: pasarla al lanzar el pipeline desde *Build → Pipelines → Run pipeline*.
 
-### 4. Infraestructura temporal en AWS (borrar al terminar)
+### 4. Infraestructura temporal en AWS (eliminada el 2026-11-08)
 
 - Instancia EC2 de prueba, con su IP pública cargada en la variable de GitLab `EC2_TEST_IP`.
 - Security Group de prueba con reglas de entrada TCP 22 y TCP 443 desde `0.0.0.0/0`, abiertas solo para el diagnóstico.
@@ -151,6 +151,6 @@ Medidas acordadas:
 
 ### 10. Pendientes
 
-- `[YO]` Confirmar que la EC2 de prueba, su Security Group y la variable `EC2_TEST_IP` fueron eliminados.
+- ✅ La EC2 de prueba, su Security Group y la variable `EC2_TEST_IP` fueron eliminados (confirmado el 2026-11-08).
 - La rama `test/fase0-diagnostico` se conserva hasta la nueva medición del disco y después se borra (no se mergea).
 - Próximo paso: Fase 1, empezando por la tarea 1.1 (medición de referencia local).

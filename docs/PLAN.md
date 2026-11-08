@@ -93,7 +93,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.3, [`docs/adr/ADR-007.md`](adr/ADR-007.md)
   - **Criterio de cumplimiento verificable:** Prueba empírica hacia una instancia EC2 de prueba: si TCP `22` responde `OPEN`, queda confirmado el flujo SSH estándar y `ADR-007.md` se actualiza; si falla, se detiene el paso a Fase 4, se consulta a la cátedra y se actualiza `ADR-007.md` con la alternativa acordada.
   - *(Completado el 2026-11-07: `diag-aws-gate` → TCP `22` `OPEN`, handshake SSH OK, `GATE PORT 22 = PASS`. `ADR-007` pasa a `Aceptado` con SSH directo. IP de salida del laboratorio: `200.10.191.20`).*
-  - **Pendiente de limpieza:** terminar la EC2 de prueba, borrar su Security Group y la variable `EC2_TEST_IP`.
+  - Infraestructura de prueba eliminada el 2026-11-08 (EC2, Security Group y variable `EC2_TEST_IP`).
 
 ---
 
