@@ -78,7 +78,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A, Preguntas abiertas §2.5
   - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab (rama `develop` ya creada, activa y sincronizada); variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
-  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. Falta: confirmar `main` y `v*`, las variables `DOCKERHUB_*` y cargar `WEB_HTTPS_PORT=8416` (scope `staging`, verificado libre en la tarea 0.6). Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
+  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. `WEB_HTTPS_PORT=8416` cargada con scope `staging` (2026-11-08). Falta: confirmar `main` y `v*` y las variables `DOCKERHUB_*`. Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
 
 - [x] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
@@ -237,7 +237,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
-| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.7 (y 0.1, 0.2, 0.4, 0.6) | `62aead6` / `a8247d4` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2, 0.4, 0.6 y 0.7. Pendientes: login de los tokens (0.3) y variables restantes (0.5). Bloqueante de la Fase 3: disco de `docker-alumnos01` al 100%. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
+| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.7 (y 0.1, 0.2, 0.4, 0.6) | `62aead6` / `a8247d4` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2, 0.4, 0.6 y 0.7. Pendientes: login de los tokens (0.3) y variables `DOCKERHUB_*` y protección de `main`/`v*` (0.5). Bloqueante de la Fase 3: disco de `docker-alumnos01` al 100%. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Pendiente` | — | — | — | — |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |

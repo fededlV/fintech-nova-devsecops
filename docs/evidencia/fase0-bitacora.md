@@ -37,11 +37,11 @@ Verificación: se comprobó con `docker manifest inspect` que existen todos los 
   - `develop` está protegida en GitLab.
   - `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` están cargadas con `Environment scope = staging`. Se renombraron desde `STAGING_*` para usar el mismo nombre por entorno (opción A).
   - `GITLAB_API_TOKEN` está guardado en la máquina local, fuera del repositorio.
+  - `WEB_HTTPS_PORT=8416` cargada con scope `staging` (2026-11-08).
 - **Hallazgo:** el GitLab del LabSys **soporta Environment Scope** en variables. Se descarta el plan B de prefijos `STAGING_*`/`PROD_*`.
 - **Pendiente:**
   - Confirmar la protección de `main` y de los tags `v*`.
   - Confirmar la carga de `DOCKERHUB_USER`, `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`.
-  - Cargar `WEB_HTTPS_PORT` (scope `staging`) con el puerto que `diag-staging-vm` informe libre.
   - En la Fase 4: `EC2_IP`, `SSH_PRIVATE_KEY` y las variables de base de datos con scope `production`.
 - **Regla operativa:** una variable con scope `staging` solo llega a jobs que declaran `environment: name: staging`.
 
@@ -125,6 +125,6 @@ Validación local previa al push: yamllint sin errores, y la clasificación de l
 
 1. `[YO]` Borrar la EC2 de prueba, su Security Group y la variable `EC2_TEST_IP`.
 2. `[YO]` Consultar a la cátedra por el disco de `docker-alumnos01`.
-3. `[YO]` Cargar `WEB_HTTPS_PORT=8416` (scope `staging`), confirmar la protección de `main` y de los tags `v*`, y cargar las variables `DOCKERHUB_*` (tarea 0.5).
+3. `[YO]` Confirmar la protección de `main` y de los tags `v*` y cargar las variables `DOCKERHUB_*` (tarea 0.5). `WEB_HTTPS_PORT=8416` ya está cargada.
 4. `[YO]` Probar `docker login --password-stdin` con los dos tokens de Docker Hub (tarea 0.3).
 5. Push de `docs/fase0-resoluciones` y MR hacia `develop`.
