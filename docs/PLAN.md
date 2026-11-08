@@ -67,6 +67,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.3, Parte V.3.A
   - **Criterio de cumplimiento verificable:** Ambos tokens creados en Docker Hub con vencimiento posterior al cierre de la materia y probados con `docker login --password-stdin`.
+  - **Avance (2026-11-07):** tokens creados y guardados en el `.env` local. Falta probar el login y confirmar que estén cargados en GitLab.
 
 - [x] **Tarea 0.4 — Relevamiento de versiones vigentes de runtimes con soporte en calendarios oficiales**
   - **Responsable:** `[CC→YO]`
@@ -77,17 +78,20 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A, Preguntas abiertas §2.5
   - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab (rama `develop` ya creada, activa y sincronizada); variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
+  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. Falta: confirmar `main` y `v*`, las variables `DOCKERHUB_*` y `WEB_HTTPS_PORT` (depende de la tarea 0.6). Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
 
 - [ ] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8, Preguntas abiertas §1.3
   - **Base del pipeline:** se reemplaza el `.gitlab-ci.yml` v2.1 de la rama `test/fase0-diagnostico` por uno nuevo que toma la estructura de [`gitlab-ci-ejemplo.yml`](../gitlab-ci-ejemplo.yml) (runners, `ALUMNO`, login por stdin) y cumple las reglas de `CLAUDE.md`: guardas `CI_REGISTRY`/`ALUMNO`, nombre plano `$CI_REGISTRY/fase0-diag-$ALUMNO:$CI_COMMIT_SHORT_SHA`, sin `allow_failure`, sin `:latest`, herramientas fijadas según Preguntas abiertas §2.1 y `docker logout` en `after_script`.
   - **Criterio de cumplimiento verificable:** Pipeline de diagnóstico ejecutado en la rama `test/fase0-diagnostico` con resultados `RESULT:` registrados para: (1) las 16 filas de la matriz de conectividad saliente desde `runner-without-dind` (con nota de impacto y acción para cualquier destino con `FALLO`), (2) `docker push` exitoso de `$CI_REGISTRY/fase0-diag-grupo16:<tag>` sin `denied`/`unauthorized`, (3) necesidad o no de `CA_CERTIFICATE` en Docker y Trivy contra `$CI_REGISTRY`, (4) soporte de `environment: { action: verify }`, (5) alcance de `trivy config` y (6) puerto libre `WEB_HTTPS_PORT`, ruta de trabajo y recursos en `docker-alumnos01`.
+  - **Avance (2026-11-07):** pipeline reescrito y en ejecución (commit `4a72d55` en `test/fase0-diagnostico`). Falta registrar los resultados `RESULT:`.
 
 - [ ] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.3, [`docs/adr/ADR-007.md`](adr/ADR-007.md)
   - **Criterio de cumplimiento verificable:** Prueba empírica hacia una instancia EC2 de prueba: si TCP `22` responde `OPEN`, queda confirmado el flujo SSH estándar y `ADR-007.md` se actualiza; si falla, se detiene el paso a Fase 4, se consulta a la cátedra y se actualiza `ADR-007.md` con la alternativa acordada.
+  - **Avance (2026-11-07):** EC2 y Security Group de prueba creados y `EC2_TEST_IP` cargada en GitLab; la prueba corre en el job `diag-aws-gate` del pipeline de diagnóstico. Falta leer `GATE PORT 22`, actualizar `ADR-007` y borrar la infraestructura de prueba.
 
 ---
 
@@ -231,7 +235,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
-| **Fase 0 — Validaciones y Relevamiento** | `En curso` | — | — | — | `docs/evidencia/parte1-digests.md` creado; pendiente cerrar pipeline de diagnóstico v2.3. |
+| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.4 (y 0.1, 0.2) | `62aead6` / `4a72d55` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2 y 0.4. Pendientes: resultados del pipeline de diagnóstico (0.6, 0.7), login de los tokens (0.3) y variables restantes (0.5). Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Pendiente` | — | — | — | — |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
