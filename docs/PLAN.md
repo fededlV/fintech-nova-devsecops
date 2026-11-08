@@ -78,20 +78,22 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A, Preguntas abiertas §2.5
   - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab (rama `develop` ya creada, activa y sincronizada); variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
-  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. Falta: confirmar `main` y `v*`, las variables `DOCKERHUB_*` y `WEB_HTTPS_PORT` (depende de la tarea 0.6). Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
+  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. Falta: confirmar `main` y `v*`, las variables `DOCKERHUB_*` y cargar `WEB_HTTPS_PORT=8416` (scope `staging`, verificado libre en la tarea 0.6). Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
 
-- [ ] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
+- [x] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8, Preguntas abiertas §1.3
   - **Base del pipeline:** se reemplaza el `.gitlab-ci.yml` v2.1 de la rama `test/fase0-diagnostico` por uno nuevo que toma la estructura de [`gitlab-ci-ejemplo.yml`](../gitlab-ci-ejemplo.yml) (runners, `ALUMNO`, login por stdin) y cumple las reglas de `CLAUDE.md`: guardas `CI_REGISTRY`/`ALUMNO`, nombre plano `$CI_REGISTRY/fase0-diag-$ALUMNO:$CI_COMMIT_SHORT_SHA`, sin `allow_failure`, sin `:latest`, herramientas fijadas según Preguntas abiertas §2.1 y `docker logout` en `after_script`.
   - **Criterio de cumplimiento verificable:** Pipeline de diagnóstico ejecutado en la rama `test/fase0-diagnostico` con resultados `RESULT:` registrados para: (1) las 16 filas de la matriz de conectividad saliente desde `runner-without-dind` (con nota de impacto y acción para cualquier destino con `FALLO`), (2) `docker push` exitoso de `$CI_REGISTRY/fase0-diag-grupo16:<tag>` sin `denied`/`unauthorized`, (3) necesidad o no de `CA_CERTIFICATE` en Docker y Trivy contra `$CI_REGISTRY`, (4) soporte de `environment: { action: verify }`, (5) alcance de `trivy config` y (6) puerto libre `WEB_HTTPS_PORT`, ruta de trabajo y recursos en `docker-alumnos01`.
-  - **Avance (2026-11-07):** pipeline reescrito y en ejecución (commit `4a72d55` en `test/fase0-diagnostico`). Falta registrar los resultados `RESULT:`.
+  - *(Completado el 2026-11-07: pipeline verde en `test/fase0-diagnostico`, commit `a8247d4`. (1) Las 16 filas de la matriz son alcanzables; el registry del laboratorio solo valida TLS con `CA_CERTIFICATE` (certificado autofirmado). (2) Push de `fase0-diag-grupo16:a8247d45` OK. (3) `CA_CERTIFICATE` es obligatorio para Trivy y no para el daemon Docker. (4) `action: verify` soportado en GitLab `19.3.6`. (5) `trivy config` no analiza `docker-compose.yml`. (6) `WEB_HTTPS_PORT=8416` libre, runner como `deployer-dds`. Resultados en `docs/ESPECIFICACION.md` Parte V.1.A y en la bitácora).*
+  - **Hallazgo bloqueante para la Fase 3:** el disco de `docker-alumnos01` está al 100% (72 MB libres). Se consulta a la cátedra (*Preguntas abiertas* §1.5).
 
-- [ ] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
+- [x] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.3, [`docs/adr/ADR-007.md`](adr/ADR-007.md)
   - **Criterio de cumplimiento verificable:** Prueba empírica hacia una instancia EC2 de prueba: si TCP `22` responde `OPEN`, queda confirmado el flujo SSH estándar y `ADR-007.md` se actualiza; si falla, se detiene el paso a Fase 4, se consulta a la cátedra y se actualiza `ADR-007.md` con la alternativa acordada.
-  - **Avance (2026-11-07):** EC2 y Security Group de prueba creados y `EC2_TEST_IP` cargada en GitLab; la prueba corre en el job `diag-aws-gate` del pipeline de diagnóstico. Falta leer `GATE PORT 22`, actualizar `ADR-007` y borrar la infraestructura de prueba.
+  - *(Completado el 2026-11-07: `diag-aws-gate` → TCP `22` `OPEN`, handshake SSH OK, `GATE PORT 22 = PASS`. `ADR-007` pasa a `Aceptado` con SSH directo. IP de salida del laboratorio: `200.10.191.20`).*
+  - **Pendiente de limpieza:** terminar la EC2 de prueba, borrar su Security Group y la variable `EC2_TEST_IP`.
 
 ---
 
@@ -235,7 +237,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
-| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.4 (y 0.1, 0.2) | `62aead6` / `4a72d55` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2 y 0.4. Pendientes: resultados del pipeline de diagnóstico (0.6, 0.7), login de los tokens (0.3) y variables restantes (0.5). Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
+| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.7 (y 0.1, 0.2, 0.4, 0.6) | `62aead6` / `a8247d4` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2, 0.4, 0.6 y 0.7. Pendientes: login de los tokens (0.3) y variables restantes (0.5). Bloqueante de la Fase 3: disco de `docker-alumnos01` al 100%. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Pendiente` | — | — | — | — |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |

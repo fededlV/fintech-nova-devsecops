@@ -28,8 +28,8 @@ Verificación: se comprobó con `docker manifest inspect` que existen todos los 
 | 0.3 Tokens de Docker Hub | 🟡 Creados | `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO` están guardados en el `.env` local (ignorado por Git). **Falta:** probar `docker login --password-stdin` con ambos y confirmar que están cargados en GitLab. |
 | 0.4 Versiones de runtime | ✅ Cerrada | Tabla I.4 y correcciones de la sección 1 |
 | 0.5 Ramas, variables y token | 🟡 Parcial | Ver detalle abajo |
-| 0.6 Pipeline de diagnóstico | 🟡 En ejecución | Push de `4a72d55` a `test/fase0-diagnostico`. **Falta:** registrar las líneas `RESULT:` de cada job. |
-| 0.7 Puerta del puerto 22 hacia AWS | 🟡 En ejecución | Lo resuelve el job `diag-aws-gate`. **Falta:** leer el resultado, actualizar `ADR-007` y borrar la EC2 de prueba. |
+| 0.6 Pipeline de diagnóstico | ✅ Cerrada | Pipeline verde con `a8247d4`. Resultados en la sección 7 |
+| 0.7 Puerta del puerto 22 hacia AWS | ✅ Cerrada | `GATE PORT 22 = PASS`; `ADR-007` aceptado. **Falta:** borrar la EC2 de prueba (sección 4) |
 
 #### Detalle de la tarea 0.5
 
@@ -90,3 +90,41 @@ Validación local previa al push: yamllint sin errores, y la clasificación de l
 - Python 3.12 está en fase de solo parches de seguridad; no corresponde decir "soporte activo".
 - Hay que confirmar en la Fase 1 que el `wget` de BusyBox en `nginx:1.30-alpine` soporte HTTPS y que NGINX pueda abrir el puerto 443 sin ser root.
 - `env.example` contiene contraseñas de ejemplo (`apppass`, `root_password`); nunca deben reutilizarse en GitLab.
+
+### 7. Resultados del pipeline de diagnóstico (commit `a8247d4`)
+
+#### Incidentes antes de obtener resultados
+
+1. **Pipeline rechazado por GitLab** (`jobs:diag-registry-seed:script config should be a string or a nested array of strings`). Dos líneas de `script` sin comillas contenían `": "` (`echo "RESULT: ..."`), y YAML las interpretó como un par clave–valor en lugar de texto. yamllint no lo detecta, porque es YAML válido. Corrección: bloques `- |` (commit `a8247d4`). Desde entonces, antes de cada push se valida que todas las entradas de `before_script`, `script` y `after_script` sean strings, o se usa CI Lint.
+2. **`diag-aws-gate` falló con `EC2_TEST_IP not available`**: la variable no llegaba al job (estaba `Protected` en una rama sin proteger o tenía un scope distinto de `*`). Se corrigió la configuración de la variable y se reintentó el job.
+
+#### Resultados por job
+
+| Job | Resultado |
+|---|---|
+| `diag-aws-gate` | IP de salida del laboratorio `200.10.191.20`. TCP 443 `REFUSED` (alcanzable, sin servicio), TCP 22 `OPEN`, handshake SSH OK (`ecdsa-sha2-nistp256`, `ssh-ed25519`). **`GATE PORT 22 = PASS`** |
+| `diag-network` | 17 de los 18 endpoints HTTP(S) responden (`200`, `401` o `404`); el restante es el registry, que solo responde con la CA. El registry del laboratorio usa un certificado **autofirmado** (`CN=registry-alumnos.labsis.frc.utn.edu.ar`, vence 2033-06-05): falla con las CA del sistema y responde `401` con `CA_CERTIFICATE`. `docker-alumnos01` resuelve a `172.16.9.31`; TCP 22 `OPEN`, TCP 8416 `REFUSED` |
+| `diag-registry-seed` | Push de `$CI_REGISTRY/fase0-diag-grupo16:a8247d45` OK, sin instalar la CA en el daemon |
+| `diag-trivy-registry` | Falla sin CA y funciona con `SSL_CERT_FILE` (bundle del sistema más `CA_CERTIFICATE`). Autenticación con `TRIVY_USERNAME`/`TRIVY_PASSWORD` OK. Java DB descargada desde ECR (unos 90 s) |
+| `diag-trivy-config` | `docker-compose.yml`: 0 objetivos (Trivy no lo analiza). `web/Dockerfile`: detecta `DS-0002 (HIGH)`, el control positivo esperado |
+| `diag-environment-verify` | GitLab `19.3.6`; `CI_ENVIRONMENT_ACTION=verify` (soportado). Rama sin proteger: `CA_CERTIFICATE` llega; `DB_*`, `DOCKERHUB_*` y `WEB_HTTPS_PORT` aparecen `unset`, lo esperable para variables `Protected` o todavía no cargadas |
+| `diag-staging-vm` | Usuario `deployer-dds` (`uid=1001`, grupo `docker`), `HOME` escribible, `~/devops` existe. Puertos 8416 a 8420 libres. Docker 29.0.2, Compose v2.40.3, 4 CPU, 16 GB de RAM. **Disco `/` al 100% (72 MB libres)**. `docker login` desde la VM OK, sin CA |
+
+#### Decisiones derivadas
+
+- `WEB_HTTPS_PORT=8416` (scope `staging`).
+- `scan-images` arma un bundle de CA propio del job con `CA_CERTIFICATE` y exporta `SSL_CERT_FILE`. Los jobs de Docker no instalan la CA.
+- `iac-misconfig` usa `trivy config` solo sobre los Dockerfiles; la política de Compose queda en `scripts/validate-compose-policy.sh`.
+- `ADR-007` aceptado: despliegue por SSH directo. Mejora posible: limitar el puerto 22 del Security Group de producción a `200.10.191.20/32`.
+
+#### Bloqueante abierto
+
+- **Disco lleno en `docker-alumnos01`.** El grupo no limpia recursos ajenos en la VM compartida. Hay que consultar a la cátedra antes de la Etapa A (`ESPECIFICACION.md` → *Preguntas abiertas* §1.5).
+
+#### Próximos pasos actualizados
+
+1. `[YO]` Borrar la EC2 de prueba, su Security Group y la variable `EC2_TEST_IP`.
+2. `[YO]` Consultar a la cátedra por el disco de `docker-alumnos01`.
+3. `[YO]` Cargar `WEB_HTTPS_PORT=8416` (scope `staging`), confirmar la protección de `main` y de los tags `v*`, y cargar las variables `DOCKERHUB_*` (tarea 0.5).
+4. `[YO]` Probar `docker login --password-stdin` con los dos tokens de Docker Hub (tarea 0.3).
+5. Push de `docs/fase0-resoluciones` y MR hacia `develop`.
