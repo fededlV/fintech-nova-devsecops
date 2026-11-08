@@ -25,9 +25,9 @@ Verificación: se comprobó con `docker manifest inspect` que existen todos los 
 |---|---|---|
 | 0.1 Gitleaks sobre el historial | ✅ Cerrada | `gitleaks:v8.30.1 git --log-opts="--all" --redact` → `no leaks found`, exit 0 (commit `62aead6`). El `.env` real nunca fue commiteado. |
 | 0.2 Digests y `:parte1` | ✅ Cerrada | [`parte1-digests.md`](parte1-digests.md) |
-| 0.3 Tokens de Docker Hub | 🟡 Creados | `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO` están guardados en el `.env` local (ignorado por Git). **Falta:** probar `docker login --password-stdin` con ambos y confirmar que están cargados en GitLab. |
+| 0.3 Tokens de Docker Hub | ✅ Cerrada | Login con `--password-stdin` probado con ambos tokens y tokens cargados en GitLab (2026-11-08) |
 | 0.4 Versiones de runtime | ✅ Cerrada | Tabla I.4 y correcciones de la sección 1 |
-| 0.5 Ramas, variables y token | 🟡 Parcial | Ver detalle abajo |
+| 0.5 Ramas, variables y token | ✅ Cerrada | Ver detalle abajo y la sección 8 |
 | 0.6 Pipeline de diagnóstico | ✅ Cerrada | Pipeline verde con `a8247d4`. Resultados en la sección 7 |
 | 0.7 Puerta del puerto 22 hacia AWS | ✅ Cerrada | `GATE PORT 22 = PASS`; `ADR-007` aceptado. **Falta:** borrar la EC2 de prueba (sección 4) |
 
@@ -68,7 +68,7 @@ Validación local previa al push: yamllint sin errores, y la clasificación de l
 - Su scope tiene que ser `*`, porque el job no declara ningún entorno.
 - Alternativa: pasarla al lanzar el pipeline desde *Build → Pipelines → Run pipeline*.
 
-### 4. Infraestructura temporal en AWS (borrar al terminar)
+### 4. Infraestructura temporal en AWS (eliminada el 2026-11-08)
 
 - Instancia EC2 de prueba, con su IP pública cargada en la variable de GitLab `EC2_TEST_IP`.
 - Security Group de prueba con reglas de entrada TCP 22 y TCP 443 desde `0.0.0.0/0`, abiertas solo para el diagnóstico.
@@ -128,3 +128,29 @@ Validación local previa al push: yamllint sin errores, y la clasificación de l
 3. `[YO]` Confirmar la protección de `main` y de los tags `v*` y cargar las variables `DOCKERHUB_*` (tarea 0.5). `WEB_HTTPS_PORT=8416` ya está cargada.
 4. `[YO]` Probar `docker login --password-stdin` con los dos tokens de Docker Hub (tarea 0.3).
 5. Push de `docs/fase0-resoluciones` y MR hacia `develop`.
+
+## Sesión 2026-11-08 — Cierre de la Fase 0
+
+### 8. Tareas cerradas
+
+- **0.3:** `docker login --password-stdin` funciona con `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`.
+- **0.5:** `main`, `develop` y los tags `v*` están protegidos. Cargadas: `DOCKERHUB_USER`, `DOCKERHUB_TOKEN_RW`, `DOCKERHUB_TOKEN_RO` y `WEB_HTTPS_PORT=8416` (scope `staging`), además de las variables de base de datos de la sesión anterior.
+- El MR !8 (`docs/fase0-resoluciones` → `develop`) fue mergeado (`dbc17d0`).
+- **La Fase 0 queda `Completada`.**
+
+### 9. Respuesta de la cátedra sobre el disco de `docker-alumnos01`
+
+> "Ese server es el servidor donde se deployan, no los runner. Lo checkeamos, prueban deployar nomás porque ese no es el runner."
+
+Interpretación: el disco lleno no bloquea el plan, porque los docentes lo revisan. Pero la medición del 100% se tomó en el propio servidor de despliegue: el runner `ssh-docker-alumnos01` ejecuta dentro de `docker-alumnos01`, y su `hostname` coincide con ese nombre (aparece enmascarado igual en `diag-network` y en `diag-staging-vm`). Si el espacio no se libera, el `docker compose pull` de `deploy-staging` va a fallar.
+
+Medidas acordadas:
+1. Antes de la Etapa A, volver a correr `diag-staging-vm` (o `df -h` en la VM) para confirmar que hay espacio.
+2. `deploy-staging` comprueba el espacio libre antes del `pull` y falla con un mensaje claro si no alcanza.
+3. El grupo no borra imágenes ni volúmenes ajenos.
+
+### 10. Pendientes
+
+- ✅ La EC2 de prueba, su Security Group y la variable `EC2_TEST_IP` fueron eliminados (confirmado el 2026-11-08).
+- La rama `test/fase0-diagnostico` se conserva hasta la nueva medición del disco y después se borra (no se mergea).
+- Próximo paso: Fase 1, empezando por la tarea 1.1 (medición de referencia local).
