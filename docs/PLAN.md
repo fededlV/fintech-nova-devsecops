@@ -53,10 +53,10 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 ## Fase 0: Validaciones de Entorno, Relevamiento y Preparación Inicial
 
-- [ ] **Tarea 0.1 — Auditoría inicial de secretos en el historial completo de Git (`GIT_DEPTH=0`)**
+- [x] **Tarea 0.1 — Auditoría inicial de secretos en el historial completo de Git (`GIT_DEPTH=0`)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte IV.1 (fila 1)
-  - **Criterio de cumplimiento verificable:** Ejecución local de Gitleaks sobre `git log --all` finalizada con `exit code 0` (0 leaks detectados en todo el historial de commits) o protocolo de rotación documentado en `SEGURIDAD.md` y `ERRORES.md`.
+  - **Criterio de cumplimiento verificable:** Ejecución local de Gitleaks sobre `git log --all` finalizada con `exit code 0` (0 leaks detectados en todo el historial de commits) o protocolo de rotación documentado en `SEGURIDAD.md` y `ERRORES.md`. *(Completado el 2026-11-07: `zricethezav/gitleaks:v8.30.1 git --log-opts="--all" --redact` → `no leaks found`, `exit code 0`; 41 commits con diff textual escaneados de 47 no-merge en todas las refs, los 6 restantes no tienen cambios de contenido. Los únicos archivos de entorno versionados son plantillas `env.example`, `envs/*.example`; el `.env` real nunca fue commiteado).*
 
 - [x] **Tarea 0.2 — Relevamiento de tags actuales, registro de digests de la Parte 1 y publicación del tag inmutable `:parte1` en Docker Hub (`fededlV`)**
   - **Responsable:** `[YO]`
