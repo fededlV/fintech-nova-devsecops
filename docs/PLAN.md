@@ -53,40 +53,47 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 ## Fase 0: Validaciones de Entorno, Relevamiento y Preparación Inicial
 
-- [ ] **Tarea 0.1 — Auditoría inicial de secretos en el historial completo de Git (`GIT_DEPTH=0`)**
+- [x] **Tarea 0.1 — Auditoría inicial de secretos en el historial completo de Git (`GIT_DEPTH=0`)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte IV.1 (fila 1)
-  - **Criterio de cumplimiento verificable:** Ejecución local de Gitleaks sobre `git log --all` finalizada con `exit code 0` (0 leaks detectados en todo el historial de commits) o protocolo de rotación documentado en `SEGURIDAD.md` y `ERRORES.md`.
+  - **Criterio de cumplimiento verificable:** Ejecución local de Gitleaks sobre `git log --all` finalizada con `exit code 0` (0 leaks detectados en todo el historial de commits) o protocolo de rotación documentado en `SEGURIDAD.md` y `ERRORES.md`. *(Completado el 2026-11-07: `zricethezav/gitleaks:v8.30.1 git --log-opts="--all" --redact` → `no leaks found`, `exit code 0`; 41 commits con diff textual escaneados de 47 no-merge en todas las refs, los 6 restantes no tienen cambios de contenido. Los únicos archivos de entorno versionados son plantillas `env.example`, `envs/*.example`; el `.env` real nunca fue commiteado).*
 
-- [ ] **Tarea 0.2 — Relevamiento de tags actuales, registro de digests de la Parte 1 y publicación del tag inmutable `:parte1` en Docker Hub (`fededlV`)**
+- [x] **Tarea 0.2 — Relevamiento de tags actuales, registro de digests de la Parte 1 y publicación del tag inmutable `:parte1` en Docker Hub (`fededlV`)**
   - **Responsable:** `[YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.1, Parte V.2.A.2
-  - **Criterio de cumplimiento verificable:** Archivo [`docs/evidencia/parte1-digests.md`](evidencia/parte1-digests.md) versionado con los 7 `RepoDigests` (`sha256:...`) verificados y las 7 imágenes publicadas y accesibles como `docker.io/fededlv/<servicio>:parte1` antes de la primera corrida de `promote-images`.
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.1, Parte V.2.A.2, Preguntas abiertas §1.2
+  - **Criterio de cumplimiento verificable:** Archivo [`docs/evidencia/parte1-digests.md`](evidencia/parte1-digests.md) versionado con los 7 `RepoDigests` (`sha256:...`) verificados y las 7 imágenes publicadas y accesibles como `docker.io/fededlv/<servicio>:parte1` antes de la primera corrida de `promote-images`. *(Completado el 2026-11-07)*.
 
 - [ ] **Tarea 0.3 — Creación de Personal Access Tokens (`DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`) en la cuenta `fededlV` de Docker Hub**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.3, Parte V.3.A
   - **Criterio de cumplimiento verificable:** Ambos tokens creados en Docker Hub con vencimiento posterior al cierre de la materia y probados con `docker login --password-stdin`.
+  - **Avance (2026-11-07):** tokens creados y guardados en el `.env` local. Falta probar el login y confirmar que estén cargados en GitLab.
 
-- [ ] **Tarea 0.4 — Relevamiento de versiones vigentes de runtimes con soporte en calendarios oficiales**
+- [x] **Tarea 0.4 — Relevamiento de versiones vigentes de runtimes con soporte en calendarios oficiales**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.4, Parte V.1.A.1, Preguntas abiertas §1.1
-  - **Criterio de cumplimiento verificable:** Tabla de la Sección I.4 de `docs/ESPECIFICACION.md` completada sin `[VERIFICAR]` pendientes para Node.js, NGINX, Go, Alpine Linux, .NET, Eclipse Temurin, Python y MariaDB, con fecha de fin de soporte posterior a la defensa del TP y URL oficial verificada.
+  - **Criterio de cumplimiento verificable:** Tabla de la Sección I.4 de `docs/ESPECIFICACION.md` completada sin `[VERIFICAR]` pendientes para Node.js, NGINX, Go, Alpine Linux, .NET, Eclipse Temurin, Python y MariaDB, con fecha de fin de soporte posterior a la defensa del TP y URL oficial verificada. *(Completado el 2026-11-07)*.
 
 - [ ] **Tarea 0.5 — Configuración de ramas/tags protegidos, variables de CI/CD en GitLab UI y token de API para el script de sesión**
   - **Responsable:** `[YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A
-  - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab; variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.A.4, Parte V.2.A.5, Parte V.3.A, Preguntas abiertas §2.5
+  - **Criterio de cumplimiento verificable:** Ramas `main` y `develop` y tags `v*` marcados como `Protected` en GitLab (rama `develop` ya creada, activa y sincronizada); variables de la Tabla V.3.A cargadas en Settings → CI/CD → Variables (con `Protected`, `Masked` >= 8 chars y `Environment scope` verificados); token `GITLAB_API_TOKEN` generado fuera del repositorio.
+  - **Avance (2026-11-07):** `develop` protegida; `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` cargadas con scope `staging` (el Environment Scope funciona); `GITLAB_API_TOKEN` guardado localmente. `WEB_HTTPS_PORT=8416` cargada con scope `staging` (2026-11-08). Falta: confirmar `main` y `v*` y las variables `DOCKERHUB_*`. Detalle en [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md).
 
-- [ ] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
+- [x] **Tarea 0.6 — Preparación y ejecución del pipeline de diagnóstico de Fase 0 (matriz de conectividad, push plano con `-grupo16`, `CA_CERTIFICATE`, `action: verify`, `trivy config` y VM `docker-alumnos01`)**
   - **Responsable:** `[CC→YO]`
-  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.2 a V.1.A.8, Preguntas abiertas §1.3
+  - **Base del pipeline:** se reemplaza el `.gitlab-ci.yml` v2.1 de la rama `test/fase0-diagnostico` por uno nuevo que toma la estructura de [`gitlab-ci-ejemplo.yml`](../gitlab-ci-ejemplo.yml) (runners, `ALUMNO`, login por stdin) y cumple las reglas de `CLAUDE.md`: guardas `CI_REGISTRY`/`ALUMNO`, nombre plano `$CI_REGISTRY/fase0-diag-$ALUMNO:$CI_COMMIT_SHORT_SHA`, sin `allow_failure`, sin `:latest`, herramientas fijadas según Preguntas abiertas §2.1 y `docker logout` en `after_script`.
   - **Criterio de cumplimiento verificable:** Pipeline de diagnóstico ejecutado en la rama `test/fase0-diagnostico` con resultados `RESULT:` registrados para: (1) las 16 filas de la matriz de conectividad saliente desde `runner-without-dind` (con nota de impacto y acción para cualquier destino con `FALLO`), (2) `docker push` exitoso de `$CI_REGISTRY/fase0-diag-grupo16:<tag>` sin `denied`/`unauthorized`, (3) necesidad o no de `CA_CERTIFICATE` en Docker y Trivy contra `$CI_REGISTRY`, (4) soporte de `environment: { action: verify }`, (5) alcance de `trivy config` y (6) puerto libre `WEB_HTTPS_PORT`, ruta de trabajo y recursos en `docker-alumnos01`.
+  - *(Completado el 2026-11-07: pipeline verde en `test/fase0-diagnostico`, commit `a8247d4`. (1) Las 16 filas de la matriz son alcanzables; el registry del laboratorio solo valida TLS con `CA_CERTIFICATE` (certificado autofirmado). (2) Push de `fase0-diag-grupo16:a8247d45` OK. (3) `CA_CERTIFICATE` es obligatorio para Trivy y no para el daemon Docker. (4) `action: verify` soportado en GitLab `19.3.6`. (5) `trivy config` no analiza `docker-compose.yml`. (6) `WEB_HTTPS_PORT=8416` libre, runner como `deployer-dds`. Resultados en `docs/ESPECIFICACION.md` Parte V.1.A y en la bitácora).*
+  - **Hallazgo bloqueante para la Fase 3:** el disco de `docker-alumnos01` está al 100% (72 MB libres). Se consulta a la cátedra (*Preguntas abiertas* §1.5).
 
-- [ ] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
+- [x] **Tarea 0.7 — Evaluación de la puerta de decisión de conectividad SSH saliente (puerto 22) hacia AWS EC2**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.A.3, [`docs/adr/ADR-007.md`](adr/ADR-007.md)
   - **Criterio de cumplimiento verificable:** Prueba empírica hacia una instancia EC2 de prueba: si TCP `22` responde `OPEN`, queda confirmado el flujo SSH estándar y `ADR-007.md` se actualiza; si falla, se detiene el paso a Fase 4, se consulta a la cátedra y se actualiza `ADR-007.md` con la alternativa acordada.
+  - *(Completado el 2026-11-07: `diag-aws-gate` → TCP `22` `OPEN`, handshake SSH OK, `GATE PORT 22 = PASS`. `ADR-007` pasa a `Aceptado` con SSH directo. IP de salida del laboratorio: `200.10.191.20`).*
+  - **Pendiente de limpieza:** terminar la EC2 de prueba, borrar su Security Group y la variable `EC2_TEST_IP`.
 
 ---
 
@@ -230,7 +237,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
-| **Fase 0 — Validaciones y Relevamiento** | `En curso` | — | — | — | `docs/evidencia/parte1-digests.md` creado; pendiente cerrar pipeline de diagnóstico v2.3. |
+| **Fase 0 — Validaciones y Relevamiento** | `En curso` | 0.7 (y 0.1, 0.2, 0.4, 0.6) | `62aead6` / `a8247d4` | Equipo / 2026-11-07 | Cerradas 0.1, 0.2, 0.4, 0.6 y 0.7. Pendientes: login de los tokens (0.3) y variables `DOCKERHUB_*` y protección de `main`/`v*` (0.5). Bloqueante de la Fase 3: disco de `docker-alumnos01` al 100%. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Pendiente` | — | — | — | — |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
