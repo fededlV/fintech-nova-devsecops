@@ -1,0 +1,25 @@
+2026-11-10T15:28:10Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-db:2"
+2026-11-10T15:28:10Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-java-db:1"
+2026-11-10T15:28:10Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-11-10T15:28:10Z	INFO	[secret] Secret scanning is enabled
+2026-11-10T15:28:10Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
+2026-11-10T15:28:10Z	INFO	[secret] Please see https://trivy.dev/docs/v0.75/guide/scanner/secret#recommendation for faster secret detection
+2026-11-10T15:28:15Z	INFO	Detected OS	family="alpine" version="3.24.4"
+2026-11-10T15:28:15Z	INFO	[alpine] Detecting vulnerabilities...	os_version="3.24" repository="3.24" pkg_num=73
+2026-11-10T15:28:15Z	INFO	Number of language-specific files	num=1
+2026-11-10T15:28:15Z	INFO	[jar] Detecting vulnerabilities...
+2026-11-10T15:28:15Z	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.75/guide/scanner/vulnerability#severity-selection for details.
+
+Report Summary
+
+┌────────────────────────────────────────────┬────────┬─────────────────┬─────────┐
+│                   Target                   │  Type  │ Vulnerabilities │ Secrets │
+├────────────────────────────────────────────┼────────┼─────────────────┼─────────┤
+│ prescan/api-facturas:local (alpine 3.24.4) │ alpine │        0        │    -    │
+├────────────────────────────────────────────┼────────┼─────────────────┼─────────┤
+│ app/api-facturas.jar                       │  jar   │        0        │    -    │
+└────────────────────────────────────────────┴────────┴─────────────────┴─────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
