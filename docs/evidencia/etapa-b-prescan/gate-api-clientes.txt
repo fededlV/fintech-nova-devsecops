@@ -1,0 +1,81 @@
+2026-11-10T13:33:56Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-db:2"
+2026-11-10T13:33:56Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-java-db:1"
+2026-11-10T13:33:56Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-11-10T13:33:56Z	INFO	[secret] Secret scanning is enabled
+2026-11-10T13:33:56Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
+2026-11-10T13:33:56Z	INFO	[secret] Please see https://trivy.dev/docs/v0.75/guide/scanner/secret#recommendation for faster secret detection
+2026-11-10T13:34:00Z	INFO	[python] Licenses acquired from one or more METADATA files may be subject to additional terms. Use `--debug` flag to see all affected packages.
+2026-11-10T13:34:01Z	INFO	Detected OS	family="debian" version="13.7"
+2026-11-10T13:34:01Z	INFO	[debian] Detecting vulnerabilities...	os_version="13" pkg_num=87
+2026-11-10T13:34:01Z	INFO	Number of language-specific files	num=1
+2026-11-10T13:34:01Z	INFO	[python-pkg] Detecting vulnerabilities...
+2026-11-10T13:34:01Z	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.75/guide/scanner/vulnerability#severity-selection for details.
+2026-11-10T13:34:01Z	INFO	Table result includes only package filenames. Use '--format json' option to get the full path to the package file.
+
+Report Summary
+
+┌──────────────────────────────────────────────────────────────────────────────┬────────────┬─────────────────┬─────────┐
+│                                    Target                                    │    Type    │ Vulnerabilities │ Secrets │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ prescan/api-clientes:local (debian 13.7)                                     │   debian   │        2        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/Flask_MySQL-1.5.2.dist-info/METADATA   │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/PyMySQL-1.1.0.dist-info/METADATA       │ python-pkg │        1        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/blinker-1.9.0.dist-info/METADATA       │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/click-8.5.1.dist-info/METADATA         │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/flask-2.3.3.dist-info/METADATA         │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/itsdangerous-2.2.0.dist-info/METADATA  │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/jinja2-3.1.6.dist-info/METADATA        │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/markupsafe-3.0.4.dist-info/METADATA    │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/pip-25.0.1.dist-info/METADATA          │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/python_dotenv-1.0.1.dist-info/METADATA │ python-pkg │        0        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ opt/venv/lib/python3.12/site-packages/werkzeug-2.3.7.dist-info/METADATA      │ python-pkg │        1        │    -    │
+├──────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┼─────────┤
+│ usr/local/lib/python3.12/site-packages/pip-25.0.1.dist-info/METADATA         │ python-pkg │        0        │    -    │
+└──────────────────────────────────────────────────────────────────────────────┴────────────┴─────────────────┴─────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+
+prescan/api-clientes:local (debian 13.7)
+========================================
+Total: 2 (HIGH: 2, CRITICAL: 0)
+
+┌─────────┬────────────────┬──────────┬────────┬─────────────────────────────┬──────────────────────────────────┬─────────────────────────────────────────────────────────────┐
+│ Library │ Vulnerability  │ Severity │ Status │      Installed Version      │          Fixed Version           │                            Title                            │
+├─────────┼────────────────┼──────────┼────────┼─────────────────────────────┼──────────────────────────────────┼─────────────────────────────────────────────────────────────┤
+│ zlib1g  │ CVE-2026-76844 │ HIGH     │ fixed  │ 1:1.3.dfsg+really1.3.1-1+b1 │ 1:1.3.dfsg+really1.3.1-1+deb13u1 │ webpack-dev-middleware: webpack-dev-middleware: Information │
+│         │                │          │        │                             │                                  │ Disclosure via Path Traversal                               │
+│         │                │          │        │                             │                                  │ https://avd.aquasec.com/nvd/cve-2026-76844                  │
+│         ├────────────────┤          │        │                             │                                  ├─────────────────────────────────────────────────────────────┤
+│         │ CVE-2026-85091 │          │        │                             │                                  │ zlib: zlib: Heap buffer overflow in gz_vacate() allows      │
+│         │                │          │        │                             │                                  │ arbitrary code execution                                    │
+│         │                │          │        │                             │                                  │ https://avd.aquasec.com/nvd/cve-2026-85091                  │
+└─────────┴────────────────┴──────────┴────────┴─────────────────────────────┴──────────────────────────────────┴─────────────────────────────────────────────────────────────┘
+
+Python (python-pkg)
+===================
+Total: 2 (HIGH: 1, CRITICAL: 1)
+
+┌─────────────────────┬────────────────┬──────────┬────────┬───────────────────┬───────────────┬───────────────────────────────────────────────────────────┐
+│       Library       │ Vulnerability  │ Severity │ Status │ Installed Version │ Fixed Version │                           Title                           │
+├─────────────────────┼────────────────┼──────────┼────────┼───────────────────┼───────────────┼───────────────────────────────────────────────────────────┤
+│ PyMySQL (METADATA)  │ CVE-2024-36039 │ CRITICAL │ fixed  │ 1.1.0             │ 1.1.1         │ python-pymysql: SQL injection if used with untrusted JSON │
+│                     │                │          │        │                   │               │ input                                                     │
+│                     │                │          │        │                   │               │ https://avd.aquasec.com/nvd/cve-2024-36039                │
+├─────────────────────┼────────────────┼──────────┤        ├───────────────────┼───────────────┼───────────────────────────────────────────────────────────┤
+│ Werkzeug (METADATA) │ CVE-2024-34069 │ HIGH     │        │ 2.3.7             │ 3.0.3         │ python-werkzeug: user may execute code on a developer's   │
+│                     │                │          │        │                   │               │ machine                                                   │
+│                     │                │          │        │                   │               │ https://avd.aquasec.com/nvd/cve-2024-34069                │
+└─────────────────────┴────────────────┴──────────┴────────┴───────────────────┴───────────────┴───────────────────────────────────────────────────────────┘
