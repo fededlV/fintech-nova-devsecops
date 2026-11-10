@@ -1,13 +1,19 @@
 services:
 
   db:
-    image: franlopezmora/db:1.0.0
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/db${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/db.env
     volumes:
       - db-data:/var/lib/mysql
     networks:
       - tp-network
     restart: always
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     deploy:
       resources:
         limits:
@@ -15,13 +21,20 @@ services:
           memory: 512m
 
   api-clientes:
-    image: fededlv/api-clientes:1.0.0
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/api-clientes${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/api-clientes.env
     networks:
       - tp-network
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/')\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -29,13 +42,20 @@ services:
           memory: 256m
 
   api-pagos:
-    image: fededlv/api-pagos:1.0.0
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/api-pagos${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/api-pagos.env
     networks:
       - tp-network
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -43,13 +63,20 @@ services:
           memory: 256m
 
   api-facturas:
-    image: maxiescgit/api-facturas:1.0.0
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/api-facturas${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/api-facturas.env
     networks:
       - tp-network
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/facturas || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
     deploy:
       resources:
         limits:
@@ -57,13 +84,20 @@ services:
           memory: 512m
 
   api-transacciones:
-    image: maxiescgit/api-transacciones:1.0.1
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/api-transacciones${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/api-transacciones.env
     networks:
       - tp-network
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -71,13 +105,20 @@ services:
           memory: 128m
 
   api-tarjetas:
-    image: franlopezmora/api-tarjetas:1.0.0
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/api-tarjetas${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     env_file: envs/api-tarjetas.env
     networks:
       - tp-network
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
+    healthcheck:
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/8080 && echo -e "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n" >&3 && cat <&3 | grep -q "200 OK"']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -85,9 +126,9 @@ services:
           memory: 256m
 
   web:
-    image: maxiescgit/web:1.0.1
+    image: ${REGISTRY_BASE:-docker.io/fededlv}/web${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}
     ports:
-      - "443:443"
+      - "${WEB_HTTPS_PORT:-443}:443"
     networks:
       - tp-network
     depends_on:
@@ -97,6 +138,12 @@ services:
       - api-transacciones
       - api-tarjetas
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate --quiet --spider https://127.0.0.1:443/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     deploy:
       resources:
         limits:
@@ -105,7 +152,9 @@ services:
 
 networks:
   tp-network:
+    name: ${DOCKER_NETWORK:-grupo16-tp-network}
     driver: bridge
 
 volumes:
   db-data:
+    name: ${DB_VOLUME:-grupo16-db-data}
