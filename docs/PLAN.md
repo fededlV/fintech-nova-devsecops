@@ -99,10 +99,11 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 ## Fase 1: Saneamiento del Repositorio, Contexto por Servicio y Hardening de Dockerfiles
 
-- [ ] **Tarea 1.1 — Medición local de referencia de trabajo sobre las 7 imágenes de la Parte 1**
+- [x] **Tarea 1.1 — Medición local de referencia de trabajo sobre las 7 imágenes de la Parte 1**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.2, Parte I.4
   - **Criterio de cumplimiento verificable:** Reportes locales iniciales de `trivy image`, `trivy fs` y `hadolint` generados como referencia de trabajo previo a modificar los `Dockerfile`.
+  - *(Completado el 2026-11-09: `scripts/scan-baseline.sh` con Trivy `0.75.0` (DB del 2026-11-09) y Hadolint `v2.15.1` sobre las 7 imágenes `:parte1` fijadas por digest. Las 7 fallarían el gate de `scan-images`. `trivy config` detecta `DS-0002` en `web`, `api-facturas` y `api-transacciones`. `trivy fs` reprodujo el `429` de Maven Central (`E-03`), así que `api-facturas` se midió con `--offline-scan`. Se corrigió la Parte I.2: `nginx:alpine` no dispara `DL3007`. Resumen en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md)).*
 
 - [ ] **Tarea 1.2 — Limpieza de archivos residuales trackeados en Git y carpetas locales**
   - **Responsable:** `[CC]`
@@ -238,7 +239,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
 | **Fase 0 — Validaciones y Relevamiento** | `Completada` | 0.3 y 0.5 (las 7 tareas cerradas) | `62aead6` / `a8247d4` / MR !8 | Equipo / 2026-11-08 | Puerta SSH aprobada (`ADR-007`). Riesgo abierto: disco de `docker-alumnos01`; la cátedra lo revisa, se vuelve a medir antes de la Etapa A. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
-| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | — | — | — | — |
+| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | 1.1 | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
 | **Fase 4 — Promoción y CD en AWS EC2** | `Pendiente` | — | — | — | Bloqueada hasta cerrar Fase 3 en verde y puerta SSH de Fase 0. |
