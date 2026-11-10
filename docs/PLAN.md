@@ -245,8 +245,8 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 |---|---|---|---|---|---|
 | **Fase 0 — Validaciones y Relevamiento** | `Completada` | 0.3 y 0.5 (las 7 tareas cerradas) | `62aead6` / `a8247d4` / MR !8 | Equipo / 2026-11-08 | Puerta SSH aprobada (`ADR-007`). Riesgo abierto: disco de `docker-alumnos01`; la cátedra lo revisa, se vuelve a medir antes de la Etapa A. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Completada` | 1.6 (las 6 tareas cerradas) | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
-| **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
-| **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
+| **Fase 2 — Pipeline de CI (DAG + Gates)** | `En curso` | — | `80d7d1a` (Etapa A) / MR !16 y !17 | Equipo / 2026-11-10 | Etapa A: `build-images` y `scan-images` en verde solo para `web`. La tarea 2.2 se cierra en la Etapa B (7 servicios). |
+| **Fase 3 — CD en Staging (`docker-alumnos01`)** | `En curso` | — | `80d7d1a` (Etapa A) / MR !16 y !17 | Equipo / 2026-11-10 | Etapa A: `deploy-staging` y `verify-staging` en verde para `web` (`/ -> 200`). La tarea 3.2 se cierra en la Etapa B (6 endpoints). Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md) §13-15. |
 | **Fase 4 — Promoción y CD en AWS EC2** | `Pendiente` | — | — | — | Bloqueada hasta cerrar Fase 3 en verde y puerta SSH de Fase 0. |
 | **Fase 5 — Mediciones y Documentación** | `Pendiente` | — | — | — | — |
 | **Fase 6 — Sprint Demo (10 min)** | `Pendiente` | — | — | — | — |
