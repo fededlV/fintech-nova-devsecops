@@ -16,6 +16,11 @@ app.use((_req, res) => {
 });
 
 const PORT = process.env.PORT || 8080;
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`API de pagos escuchando en el puerto ${PORT}`);
+});
+
+// node runs as PID 1 in the container, so SIGTERM is ignored unless handled.
+process.on('SIGTERM', () => {
+  server.close(() => process.exit(0));
 });
