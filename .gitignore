@@ -71,3 +71,7 @@ db/data/
 .idea/
 .DS_Store
 Thumbs.db
+# ==========================================
+# Reportes locales de escaneo (scripts/scan-baseline.sh, artifacts de CI)
+# ==========================================
+reports/
