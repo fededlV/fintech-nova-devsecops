@@ -23,7 +23,8 @@ Para reducir el riesgo de depurar múltiples componentes a la vez, la construcci
    - **Despliegue parcial:** Como solo existe la imagen de `web`, se usa `docker compose pull web` y `docker compose up -d --no-deps web`. Se prueba en `develop`, la rama de integración protegida (tarea 0.5), sin integrar cambios incompletos en `main`.
    - **Verificación de corte vertical:** Confirmar autenticación contra `$CI_REGISTRY`, esquema `$CI_REGISTRY/web-grupo16:$CI_COMMIT_SHORT_SHA`, funcionamiento de `CA_CERTIFICATE` si corresponde, despliegue en `ssh-docker-alumnos01` y respuesta HTTP `200` en `verify-staging`.
 2. **Etapa Incremental B — Extensión a los 7 servicios en Staging:**
-   - Ampliar `build-images` y `scan-images` a la matriz completa de **7 servicios** (`web`, `db`, `api-clientes`, `api-pagos`, `api-facturas`, `api-transacciones`, `api-tarjetas`) y extender `verify-staging` a los **6 endpoints** (`/` y los 5 `/api/*` que consultan MariaDB).
+   - **Prerrequisito bloqueante (Tarea 2.4):** El pre-scan local del 2026-11-10 detectó que 5 de las 6 imágenes restantes (`api-tarjetas`, `api-clientes`, `api-pagos`, `api-facturas`, `db`) fallan el gate de `scan-images` con vulnerabilidades CRITICAL/HIGH con parche (solo `api-transacciones` pasa). Antes de ampliar la matriz en el pipeline, se ejecuta la **Tarea 2.4** para remediar cada imagen de forma individual (mediante actualización de dependencias/bases o excepciones justificadas en `.trivyignore.yaml`), asegurando que las 6 imágenes pasen el gate en local.
+   - **Extensión del pipeline (Tareas 2.2 y 3.2):** Con las 6 imágenes remediadas y el script `cleanup-old-images.sh` listo (Tarea 3.1), ampliar `build-images` y `scan-images` a la matriz completa de **7 servicios** (`web`, `db`, `api-clientes`, `api-pagos`, `api-facturas`, `api-transacciones`, `api-tarjetas`) y extender `verify-staging` a los **6 endpoints** (`/` y los 5 `/api/*` que consultan MariaDB).
 3. **Etapa Incremental C — Incorporación de los controles estáticos uno por uno antes del build:**
    - Activar y validar cada gate estático de a uno por vez antes de pasar al siguiente. Cada uno se declara con `needs: []` y se agrega a los `needs:` de `build-images`:
      1. `lint-yaml` (`yamllint` + `scripts/validate-compose-policy.sh`)
@@ -38,13 +39,13 @@ Para reducir el riesgo de depurar múltiples componentes a la vez, la construcci
 
 ### Orden de ejecución de las tareas
 
-La Ruta Incremental define el orden real de trabajo, aunque las tareas estén agrupadas por fase. Las tareas 2.2 y 3.2 avanzan juntas en las Etapas A y B, y se marcan `[x]` solo al cumplir su criterio completo.
+La Ruta Incremental define el orden real de trabajo, aunque las tareas estén agrupadas por fase. Las tareas 2.2 y 3.2 avanzan juntas en las Etapas A y B, y se marcan `[x]` solo al cumplir su criterio completo. La Tarea 2.4 es prerrequisito bloqueante para ampliar la matriz en la Etapa B: debe completarse antes de extender `build-images`, `scan-images`, `deploy-staging` y `verify-staging` a los 7 servicios.
 
 | Orden | Etapa | Tareas | Alcance |
 |---|---:|---|---|
 | 1 | Previa | Fase 0 y Fase 1 | Todas sus tareas |
 | 2 | **A** | 2.1, 2.2, 3.2 | Solo `.trivyignore.yaml` de la tarea 2.1, más los jobs del circuito para `web` |
-| 3 | **B** | 3.1, 2.2, 3.2 | `cleanup-old-images.sh` y extensión a los 7 servicios. Se cierran 2.2 y 3.2 |
+| 3 | **B** | 2.4, 3.1, 2.2, 3.2 | Prerrequisito: Tarea 2.4 (remediación de las imágenes que fallan el gate en local, un MR por servicio: `api-tarjetas` → `api-clientes` → `api-pagos` → `api-facturas` → `db`). Luego `cleanup-old-images.sh` (3.1) y extensión a los 7 servicios en `.gitlab-ci.yml`. Se cierran 2.2 y 3.2 |
 | 4 | **C** | 2.1, 2.3 | Resto de las políticas y los 7 controles, de a uno por vez |
 | 5 | **D** | 4.1 a 4.4 | Promoción y producción |
 | 6 | Cierre | Fase 5 y Fase 6 | Todas sus tareas |
@@ -147,12 +148,34 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 - [ ] **Tarea 2.2 — Implementación de `workflow: rules`, variables globales (`ALUMNO: grupo16`), `build-images` y `scan-images` en `.gitlab-ci.yml` (siguiendo la Ruta Incremental A → B)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte II.1, Parte II.2, Parte III.2, Parte IV.1 (fila 4), Parte IV.2
+  - **Dependencia previa:** La ampliación de la matriz a los 7 servicios en la Etapa B tiene como prerrequisito obligatorio haber completado la Tarea 2.4 (remediación de vulnerabilidades en las imágenes).
   - **Criterio de cumplimiento verificable:** Jobs `build-images` (x7) y `scan-images` (x7) en verde en GitLab LabSys (tanto en rama de MR sin variables protegidas como en rama protegida), imágenes candidatas `$CI_REGISTRY/<servicio>-grupo16:$CI_COMMIT_SHORT_SHA` publicadas en el registry del laboratorio, etiquetas locales eliminadas en `after_script` y artifacts `reports/trivy-image-<servicio>.json` y `.txt` descargables. Además: reejecutar `build-images` sobre un `$CI_COMMIT_SHORT_SHA` existente no cambia su digest, y el log de `scan-images` de `api-facturas` no muestra una segunda descarga de bases en el Paso B, usando `--image-src remote`.
 
 - [ ] **Tarea 2.3 — Incorporación incremental de los 7 controles estáticos antes de `build-images` en `.gitlab-ci.yml` (Ruta Incremental C)**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte III.2, Parte IV.1 (filas 1, 2, 3, 5, 6 y 7)
   - **Criterio de cumplimiento verificable:** Jobs `lint-yaml`, `lint-dockerfiles`, `lint-code`, `secret-detection`, `sast-semgrep`, `sca-dependencies` e `iac-misconfig` en verde en el pipeline de GitLab sin `allow_failure: true`, corriendo en paralelo entre sí, con `build-images` bloqueado por `needs:` hasta que los 7 terminen en verde (comprobado con un control en rojo que impide iniciar el build), y exportando los artifacts `reports/gitleaks.json`, `reports/semgrep-sast.json`, `reports/trivy-sca.json` y `reports/trivy-iac.json`. `sca-dependencies` lista `api-tarjetas/packages.lock.json` como objetivo, reporta las dependencias de `api-facturas` y termina sin errores `429` de Maven Central.
+
+- [ ] **Tarea 2.4 — Remediación de vulnerabilidades CRITICAL/HIGH con parche en las 6 imágenes de la Etapa B**
+  - **Responsable:** `[CC→YO]`
+  - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.4 (`C-35`), Parte IV.1 (fila 4), Parte IV.2, Preguntas abiertas §2.6
+  - **Contexto y evidencia:** Pre-scan local del 2026-11-10 sobre las 6 imágenes que faltan (`db`, `api-clientes`, `api-pagos`, `api-facturas`, `api-transacciones`, `api-tarjetas`), construidas con `docker build -f <svc>/Dockerfile <svc>/` y escaneadas con los mismos flags del gate de `scan-images`: Trivy `0.75.0`, `--severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1`. De las 6 imágenes, 5 fallan el gate y 1 pasa (`api-transacciones`). Evidencia versionada en [`docs/evidencia/etapa-b-prescan/README.md`](evidencia/etapa-b-prescan/README.md) (tabla de resultados y flags) y los reportes `gate-<servicio>.txt`; reproducible con `scripts/prescan-gate.sh`.
+  - **Estrategia de remediación:**
+    1. Arreglar de verdad: subir dependencias del proyecto o actualizar la versión de la imagen base dentro de la tabla de versiones de Fase 0 (`C-35`).
+    2. `.trivyignore.yaml` solo para CVEs cuyo arreglo exige un cambio mayor incompatible o falsos positivos demostrados, siempre con `id`, `statement` (justificación técnica y controles compensatorios) y `expired_at` (vencimiento a corto plazo), según `docs/ESPECIFICACION.md` Parte IV.1 fila 4.
+  - **Dependencia:** Esta tarea es prerrequisito bloqueante para ampliar la matriz en la Etapa B (Tareas 2.2 y 3.2).
+  - **Subtareas (un MR a `develop` por servicio, en este orden):**
+    - [ ] **2.4.1 — `api-tarjetas`:** Remediación de 2 HIGH (paquetes del SO base, `apt`). Un MR a `develop`.
+    - [ ] **2.4.2 — `api-clientes`:** Remediación de 1 CRITICAL + 3 HIGH (PyMySQL `1.1.0` CVE-2024-36039, Werkzeug `2.3.7` CVE-2024-34069, `zlib1g` del SO base). Un MR a `develop`.
+    - [ ] **2.4.3 — `api-pagos`:** Remediación de 7 HIGH (dependencias npm, entre ellas `body-parser 1.20.8`). Un MR a `develop`.
+    - [ ] **2.4.4 — `api-facturas`:** Remediación de 9 CRITICAL + 32 HIGH (Spring Boot desactualizado: `tomcat-embed-core 10.1.30` CVE-2025-24813, `spring-webmvc`, `jackson-core 2.17.2`). Un MR a `develop`.
+    - [ ] **2.4.5 — `db`:** Remediación de 2 CRITICAL + 69 HIGH (base `mariadb:11.8.9-ubi9`: paquetes UBI9 como `ca-certificates` y `curl-minimal`, y binarios Go con stdlib `1.24.6`). Un MR a `develop`.
+    - *(Nota sobre `api-transacciones`: el pre-scan confirmó que pasa el gate con 0 hallazgos; se verifica que mantenga exit code 0 tras las pruebas).*
+  - **Criterio de cumplimiento verificable:** Para cada una de las 6 imágenes:
+    1. El comando del gate termina con `exit code 0` en local: `trivy image --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1 <servicio>`.
+    2. Los linters y builds de la Sección 6 de `CLAUDE.md` siguen pasando con `exit code 0` sin regresiones.
+    3. Cada excepción incorporada en `.trivyignore.yaml` tiene justificación técnica (`statement`) y vencimiento (`expired_at`).
+    4. Cada uno de los 5 servicios remediados cuenta con su propio Merge Request individual mergeado a `develop`.
 
 ---
 
@@ -166,6 +189,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 - [ ] **Tarea 3.2 — Implementación de `.deploy-template`, `deploy-staging` y `verify-staging` en `.gitlab-ci.yml`**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.B, Parte V.1.C
+  - **Dependencia previa:** La ampliación a los 6 endpoints en la Etapa B tiene como prerrequisito obligatorio haber completado la Tarea 2.4 y la Tarea 3.1.
   - **Criterio de cumplimiento verificable:** En un push a `main`, los jobs `deploy-staging` (en `ssh-docker-alumnos01`) y `verify-staging` finalizan en verde; los 6 endpoints (`/` y los 5 `/api/*`) responden HTTP `200` en `https://docker-alumnos01:$WEB_HTTPS_PORT` y el entorno `staging` figura activo en GitLab Environments. Ante un fallo forzado de `docker compose pull`, no queda ninguna credencial en `$DOCKER_CONFIG` ni en la configuración de Docker del usuario en la VM.
 
 ---
@@ -245,7 +269,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 |---|---|---|---|---|---|
 | **Fase 0 — Validaciones y Relevamiento** | `Completada` | 0.3 y 0.5 (las 7 tareas cerradas) | `62aead6` / `a8247d4` / MR !8 | Equipo / 2026-11-08 | Puerta SSH aprobada (`ADR-007`). Riesgo abierto: disco de `docker-alumnos01`; la cátedra lo revisa, se vuelve a medir antes de la Etapa A. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
 | **Fase 1 — Saneamiento y Dockerfiles** | `Completada` | 1.6 (las 6 tareas cerradas) | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
-| **Fase 2 — Pipeline de CI (DAG + Gates)** | `En curso` | — | `80d7d1a` (Etapa A) / MR !16 y !17 | Equipo / 2026-11-10 | Etapa A: `build-images` y `scan-images` en verde solo para `web`. La tarea 2.2 se cierra en la Etapa B (7 servicios). |
+| **Fase 2 — Pipeline de CI (DAG + Gates)** | `En curso` | — | `80d7d1a` (Etapa A) / [`docs/evidencia/etapa-b-prescan/`](evidencia/etapa-b-prescan/README.md) | Equipo / 2026-11-10 | Etapa A cerrada para `web`. **Bloqueo para Etapa B:** pre-scan local del gate de `scan-images` (Trivy `0.75.0`, `--severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1`, reproducible con `scripts/prescan-gate.sh`) falló en 5 de las 6 imágenes restantes (`api-tarjetas`, `api-clientes`, `api-pagos`, `api-facturas`, `db`; solo `api-transacciones` pasa). Se abre la Tarea 2.4 como prerrequisito bloqueante antes de ampliar la matriz en 2.2 y 3.2. |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `En curso` | — | `80d7d1a` (Etapa A) / MR !16 y !17 | Equipo / 2026-11-10 | Etapa A: `deploy-staging` y `verify-staging` en verde para `web` (`/ -> 200`). La tarea 3.2 se cierra en la Etapa B (6 endpoints). Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md) §13-15. |
 | **Fase 4 — Promoción y CD en AWS EC2** | `Pendiente` | — | — | — | Bloqueada hasta cerrar Fase 3 en verde y puerta SSH de Fase 0. |
 | **Fase 5 — Mediciones y Documentación** | `Pendiente` | — | — | — | — |
