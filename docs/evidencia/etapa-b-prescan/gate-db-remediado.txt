@@ -1,0 +1,22 @@
+2026-11-10T15:46:40Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-db:2"
+2026-11-10T15:46:40Z	INFO	Adding schema version to the DB repository for backward compatibility	repository="public.ecr.aws/aquasecurity/trivy-java-db:1"
+2026-11-10T15:46:40Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-11-10T15:46:40Z	INFO	[secret] Secret scanning is enabled
+2026-11-10T15:46:40Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
+2026-11-10T15:46:40Z	INFO	[secret] Please see https://trivy.dev/docs/v0.75/guide/scanner/secret#recommendation for faster secret detection
+2026-11-10T15:46:49Z	INFO	Detected OS	family="redhat" version="9.8"
+2026-11-10T15:46:49Z	INFO	[redhat] Detecting RHEL/CentOS vulnerabilities...	os_version="9" pkg_num=220
+2026-11-10T15:46:50Z	INFO	Number of language-specific files	num=0
+2026-11-10T15:46:50Z	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.75/guide/scanner/vulnerability#severity-selection for details.
+
+Report Summary
+
+┌───────────────────────────────┬────────┬─────────────────┬─────────┐
+│            Target             │  Type  │ Vulnerabilities │ Secrets │
+├───────────────────────────────┼────────┼─────────────────┼─────────┤
+│ prescan/db:local (redhat 9.8) │ redhat │        0        │    -    │
+└───────────────────────────────┴────────┴─────────────────┴─────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
