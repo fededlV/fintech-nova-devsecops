@@ -30,6 +30,12 @@ LABEL com.fintechnova.grupo=grupo16
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# Aplicamos las actualizaciones de seguridad de Debian publicadas después de la
+# imagen base (por ejemplo zlib1g, CVE-2026-76844 y CVE-2026-85091)
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Creamos un usuario "no-root" por motivos de seguridad
 RUN adduser --disabled-password --gecos '' appuser
 
