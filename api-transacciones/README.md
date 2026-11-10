@@ -73,7 +73,7 @@ multistage acá te puede dejar una imagen final buscando solo `FROM scratch` o `
 
 ### Build y run manual
 ```sh
-docker build -t api-transacciones:test -f api-transacciones/Dockerfile .
+docker build -t api-transacciones:test -f api-transacciones/Dockerfile api-transacciones/
 docker run --env-file api-transacciones.env -p 8080:8080 api-transacciones:test
 curl -X POST http://localhost:8080/transacciones \
   -H "Content-Type: application/json" \

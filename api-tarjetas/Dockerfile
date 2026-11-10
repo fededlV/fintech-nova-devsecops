@@ -1,11 +1,11 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
-COPY api-tarjetas/ApiTarjetas.csproj api-tarjetas/
-RUN dotnet restore api-tarjetas/ApiTarjetas.csproj
+COPY ApiTarjetas.csproj ./
+RUN dotnet restore ApiTarjetas.csproj
 
-COPY api-tarjetas/ api-tarjetas/
-RUN dotnet publish api-tarjetas/ApiTarjetas.csproj \
+COPY . ./
+RUN dotnet publish ApiTarjetas.csproj \
     -c Release \
     -o /app/publish \
     /p:UseAppHost=false

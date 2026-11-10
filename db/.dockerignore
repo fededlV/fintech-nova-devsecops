@@ -10,4 +10,3 @@ data/
 *.p12
 
 Dockerfile
-Dockerfile.dockerignore
