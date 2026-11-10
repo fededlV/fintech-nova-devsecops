@@ -1,5 +1,6 @@
 # 1. Se utiliza una imagen base oficial, ligera y segura.
-FROM node:20-alpine
+FROM node:24-alpine
+LABEL com.fintechnova.grupo=grupo16
 
 # 2. Definimos que estamos en el ambiente de producción.
 ENV NODE_ENV=production
@@ -17,7 +18,7 @@ USER node
 COPY --chown=node:node package*.json ./
 
 # 7. Instalamos las dependencias en modo limpio y solo de producción.
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # 8. Copiamos el resto de la aplicación al contenedor.
 COPY --chown=node:node src/ ./src/

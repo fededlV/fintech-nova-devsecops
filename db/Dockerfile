@@ -1,4 +1,5 @@
 FROM mariadb:11.8.9-ubi9
+LABEL com.fintechnova.grupo=grupo16
 
 USER 0
 
