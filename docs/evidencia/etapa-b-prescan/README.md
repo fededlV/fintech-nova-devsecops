@@ -26,3 +26,11 @@ Los conteos suman las secciones de cada reporte (SO base y dependencias de la ap
 ## Consecuencia
 
 No conviene ampliar la matriz de la Etapa B tal como está, porque `scan-images` fallaría en 5 servicios. Antes hace falta una tarea de remediación, que se registra en `docs/PLAN.md`.
+
+## Remediaciones (Tarea 2.4)
+
+| Subtarea | Imagen | Cambio | Gate después | Reporte |
+|---|---|---|---|---|
+| 2.4.1 | `api-tarjetas` | La base `mcr.microsoft.com/dotnet/aspnet:10.0` publicada (digest `sha256:1a48394b…`, del 2026-11-05) todavía traía `apt` 2.8.3, aunque el parche `2.8.4ubuntu0.1` ya estaba en `noble-security`. La etapa runtime ahora aplica `apt-get upgrade` antes de pasar a `USER $APP_UID`. Se descartó la variante *chiseled* (sin `apt`) porque no trae `bash` y el healthcheck usa `/dev/tcp`. | ✅ `exit=0` (0 CRITICAL/HIGH con parche) | [`gate-api-tarjetas-remediado.txt`](gate-api-tarjetas-remediado.txt) |
+
+Comprobaciones de 2.4.1: `apt` 2.8.4ubuntu0.1 instalado, usuario `1654` (no root), `LABEL com.fintechnova.grupo=grupo16` presente, puerto `8080` abierto a los 2 s con el mismo chequeo del healthcheck. hadolint informa `DL3066` (info) en `USER $APP_UID`, igual que en `develop`; queda para `.hadolint.yaml` en la Tarea 2.1.
