@@ -117,10 +117,11 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Criterio de cumplimiento verificable:** Typo `node_moules/` corregido a `node_modules/` en `api-pagos/.dockerignore`, archivos `Dockerfile.dockerignore` eliminados, `build_and_push.sh` actualizado y comando `docker build -f <servicio>/Dockerfile <servicio>/` finaliza con `exit code 0` en los 7 servicios.
   - *(Completado el 2026-11-09: `COPY` ajustados al contexto propio en `web`, `db`, `api-facturas`, `api-transacciones` y `api-tarjetas`; typo corregido; `api-tarjetas/Dockerfile.dockerignore` y `db/Dockerfile.dockerignore` eliminados; `api-clientes/.dockerignore` excluye `Dockerfile` y `*.md`; `build_and_push.sh` y los README de `web`, `api-facturas` y `api-transacciones` usan `-f <servicio>/Dockerfile <servicio>/`. Los 7 `docker build` terminaron con `exit code 0` (contexto enviado al daemon entre 12 kB y 56 kB) y se revisó el contenido de cada imagen).*
 
-- [ ] **Tarea 1.4 — Actualización de runtimes en EOL (según tabla de Fase 0), usuarios `no-root` y `LABEL com.fintechnova.grupo=grupo16` en los 7 `Dockerfile`**
+- [x] **Tarea 1.4 — Actualización de runtimes en EOL (según tabla de Fase 0), usuarios `no-root` y `LABEL com.fintechnova.grupo=grupo16` en los 7 `Dockerfile`**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.2, Parte I.4, Parte V.1.B.5
   - **Criterio de cumplimiento verificable:** Los 7 `Dockerfile` utilizan exclusivamente las versiones verificadas en la tabla de Fase 0, contienen `LABEL com.fintechnova.grupo=grupo16` (verificable con `docker inspect --format '{{json .Config.Labels}}'`), los 7 contenedores ejecutan con usuario distinto de `root` (`id -u != 0`), `trivy config` no informa `DS-0002` en ningún `Dockerfile`, `web` responde por HTTPS sin privilegios, y `api-tarjetas/packages.lock.json` está versionado.
+  - *(Completado el 2026-11-09: bases `node:24-alpine`, `nginx:1.30-alpine`, `golang:1.27-alpine` (`go 1.27` en `go.mod`), `alpine:3.24`, `eclipse-temurin:21-jre-alpine`, `python:3.12-slim`, `dotnet/sdk:10.0` y `aspnet:10.0` (`net10.0`); `mariadb:11.8.9-ubi9` sin cambios. Los 7 builds terminaron con `exit code 0` y las 7 imágenes tienen el label. `id -u`: `web` 101, `db` 999, `api-clientes` 1000, `api-pagos` 1000, `api-facturas` 100, `api-transacciones` 100, `api-tarjetas` 1654. `trivy config` solo informa `DS-0026` (LOW). `web` respondió `200` por HTTPS en el `443` con NGINX como uid 101. Las 7 imágenes arrancaron sin errores de permisos. `api-tarjetas/packages.lock.json` generado con el SDK 10 y restaurado con `--locked-mode`. Pendiente para la Tarea 1.6: `MySqlConnector 2.3.7` dispara `NU1902` (MODERATE), que rompe `dotnet build -warnaserror`).*
 
 - [ ] **Tarea 1.5 — Parametrización de `docker-compose.yml`, incorporación de `healthchecks` y verificación de endpoints contra `web/nginx/nginx.conf`**
   - **Responsable:** `[CC]`
@@ -241,7 +242,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
 | **Fase 0 — Validaciones y Relevamiento** | `Completada` | 0.3 y 0.5 (las 7 tareas cerradas) | `62aead6` / `a8247d4` / MR !8 | Equipo / 2026-11-08 | Puerta SSH aprobada (`ADR-007`). Riesgo abierto: disco de `docker-alumnos01`; la cátedra lo revisa, se vuelve a medir antes de la Etapa A. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
-| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | 1.3 | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
+| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | 1.4 | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
 | **Fase 4 — Promoción y CD en AWS EC2** | `Pendiente` | — | — | — | Bloqueada hasta cerrar Fase 3 en verde y puerta SSH de Fase 0. |
