@@ -164,11 +164,29 @@ deploy-staging:
     - ': "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD no definido}"'
   script:
     # Shared VM: stop early with a clear message if the disk is nearly full.
+    # The runner shell uses errexit + pipefail, so a failing df inside a
+    # command substitution would end the job silently: every step is guarded
+    # and logged, and only a final, explicit check fails the job.
     - |
-      docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo /)
-      free_mb=$(df -Pm "$docker_root" 2>/dev/null | awk 'NR==2 {print $4}')
-      [ -n "$free_mb" ] || free_mb=$(df -Pm / | awk 'NR==2 {print $4}')
-      echo "INFO: free space on $docker_root = ${free_mb} MB (minimum ${MIN_FREE_MB} MB)"
+      docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || docker_root=""
+      echo "INFO: Docker root dir reported by the daemon: ${docker_root:-<none>}"
+      free_mb=""
+      for path in "$docker_root" "$HOME" /; do
+        [ -n "$path" ] || continue
+        if ! df_out=$(df -Pm "$path" 2>&1); then
+          echo "INFO: df on $path failed: $df_out"
+          continue
+        fi
+        free_mb=$(printf '%s\n' "$df_out" | awk 'NR==2 {print $4}')
+        echo "INFO: free space on $path = ${free_mb} MB (minimum ${MIN_FREE_MB} MB)"
+        break
+      done
+      case "$free_mb" in
+        ''|*[!0-9]*)
+          echo "ERROR: could not measure free disk space on docker-alumnos01."
+          exit 1
+          ;;
+      esac
       if [ "$free_mb" -lt "$MIN_FREE_MB" ]; then
         echo "ERROR: not enough free disk space on docker-alumnos01; ask the course staff before deploying."
         exit 1

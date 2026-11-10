@@ -171,3 +171,13 @@ Docker `29.0.2`, Compose `v2.40.3`, 4 CPU y 16 GB de RAM sin cambios. `docker lo
 
 Conclusión: la cátedra amplió el disco y el bloqueante queda resuelto. `deploy-staging` igual comprueba el espacio libre antes del `pull` (mínimo 2048 MB), porque la VM es compartida y se puede volver a llenar. La rama `test/fase0-diagnostico` ya no hace falta y se puede borrar.
 
+## Sesión 2026-11-09 — Primer pipeline de la Etapa A en `develop`
+
+### 12. Resultado y corrección
+
+- El pipeline del MR !16 (`build-images` y `scan-images` de `web`) terminó en verde.
+- En `develop` (commit `30aa49a`) falló `deploy-staging`. Todas las validaciones de variables pasaron, así que las variables `Protected` con alcance `staging` llegan al job. El bloque del chequeo de disco terminó con `exit 1` sin imprimir nada.
+- **Causa:** el runner ejecuta el script con `errexit` y `pipefail`. Si `df` falla sobre el directorio que informa `docker info`, la asignación `free_mb=$(df ... | awk ...)` devuelve error y el shell corta antes de llegar al fallback y al `echo`. Se reprodujo localmente con `bash -eo pipefail` y el mismo síntoma.
+- **Corrección:** cada medición queda protegida y registrada en el log (ruta informada por el daemon, error de `df` si lo hay, ruta finalmente medida). Si no se puede medir ninguna ruta, el job falla con un mensaje explícito.
+- **Hallazgo adicional:** el log muestra `Missing gitlab-runner. Artifacts downloading is disabled.` El executor SSH de `docker-alumnos01` no maneja artifacts, así que se descarta el `dotenv` como plan alternativo para pasar `WEB_HTTPS_PORT` a `verify-staging` (corregido en `docs/ESPECIFICACION.md` Parte V.1.C).
+
