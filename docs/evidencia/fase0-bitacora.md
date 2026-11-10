@@ -181,3 +181,20 @@ Conclusión: la cátedra amplió el disco y el bloqueante queda resuelto. `deplo
 - **Corrección:** cada medición queda protegida y registrada en el log (ruta informada por el daemon, error de `df` si lo hay, ruta finalmente medida). Si no se puede medir ninguna ruta, el job falla con un mensaje explícito.
 - **Hallazgo adicional:** el log muestra `Missing gitlab-runner. Artifacts downloading is disabled.` El executor SSH de `docker-alumnos01` no maneja artifacts, así que se descarta el `dotenv` como plan alternativo para pasar `WEB_HTTPS_PORT` a `verify-staging` (corregido en `docs/ESPECIFICACION.md` Parte V.1.C).
 
+
+## Sesión 2026-11-10 — Etapa A en verde en `develop`
+
+### 13. Resultado
+
+Pipeline de `develop` tras el merge del MR !17 (commit `80d7d1a`): `build-images`, `scan-images`, `deploy-staging` y `verify-staging` de `web` en verde. `verify-staging` informó `RESULT: / -> 200` contra `docker-alumnos01:8416`.
+
+### 14. Hallazgos
+
+- **Variables con alcance `staging` en `verify-staging`:** el job declara `environment: { name: staging, action: verify }` y recibe `WEB_HTTPS_PORT`. Queda cerrada la comprobación pendiente de la Parte V.1.C y no hace falta quitarle el alcance a la variable.
+- **Disco medido por `deploy-staging`:** el daemon de `docker-alumnos01` usa `userns-remap` (`DockerRootDir` = `/var/lib/docker/231072.231072`), que `deployer-dds` no puede leer, así que `df` sobre esa ruta falla. El chequeo mide entonces `$HOME`, que está en el mismo sistema de archivos `/dev/sda1`: 30194 MB libres, por encima del mínimo de 2048 MB.
+- **Runners:** los dos runners del proyecto informan el mismo *system ID* (host `cicd-alumnos`).
+
+### 15. Pendientes
+
+- Las tareas 2.2 y 3.2 siguen abiertas: sus criterios exigen los 7 servicios y los 6 endpoints (Etapa B).
+- Próximo paso: Etapa B. Antes de ampliar la matriz, escanear localmente las otras 6 imágenes con los flags del gate (`db` parte de una línea base con CVEs `CRITICAL`/`HIGH` con parche).
