@@ -165,7 +165,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
     2. `.trivyignore.yaml` solo para CVEs cuyo arreglo exige un cambio mayor incompatible o falsos positivos demostrados, siempre con `id`, `statement` (justificación técnica y controles compensatorios) y `expired_at` (vencimiento a corto plazo), según `docs/ESPECIFICACION.md` Parte IV.1 fila 4.
   - **Dependencia:** Esta tarea es prerrequisito bloqueante para ampliar la matriz en la Etapa B (Tareas 2.2 y 3.2).
   - **Subtareas (un MR a `develop` por servicio, en este orden):**
-    - [ ] **2.4.1 — `api-tarjetas`:** Remediación de 2 HIGH (paquetes del SO base, `apt`). Un MR a `develop`.
+    - [x] **2.4.1 — `api-tarjetas`:** Remediación de 2 HIGH (paquetes del SO base, `apt`). Un MR a `develop`. *(Completada el 2026-11-10: `8814665`, mergeado en `develop` en `6d71c2e`; gate `exit=0`, ver [`docs/evidencia/etapa-b-prescan/README.md`](evidencia/etapa-b-prescan/README.md#remediaciones-tarea-24)).*
     - [ ] **2.4.2 — `api-clientes`:** Remediación de 1 CRITICAL + 3 HIGH (PyMySQL `1.1.0` CVE-2024-36039, Werkzeug `2.3.7` CVE-2024-34069, `zlib1g` del SO base). Un MR a `develop`.
     - [ ] **2.4.3 — `api-pagos`:** Remediación de 7 HIGH (dependencias npm, entre ellas `body-parser 1.20.8`). Un MR a `develop`.
     - [ ] **2.4.4 — `api-facturas`:** Remediación de 9 CRITICAL + 32 HIGH (Spring Boot desactualizado: `tomcat-embed-core 10.1.30` CVE-2025-24813, `spring-webmvc`, `jackson-core 2.17.2`). Un MR a `develop`.
