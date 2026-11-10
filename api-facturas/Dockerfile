@@ -1,9 +1,9 @@
 # Stage 1: compilar con Maven
 FROM maven:3.9-eclipse-temurin-21 AS build                                     
 WORKDIR /app                                                                 
-COPY api-facturas/pom.xml ./
+COPY pom.xml ./
 RUN mvn dependency:resolve
-COPY api-facturas/src ./src
+COPY src ./src
 RUN mvn package -DskipTests
 
 # Stage 2: imagen final con solo el JRE

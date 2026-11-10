@@ -111,10 +111,11 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Criterio de cumplimiento verificable:** `git ls-files` no lista `api-transacciones/geolocation.go.orig` ni `api-transacciones/geolocation.go.patch`, y no existe el directorio residual `db/db/init-scripts`.
   - *(Completado el 2026-11-09: `geolocation.go.orig` y `geolocation.go.patch` eliminados con `git rm`, tras comprobar con `patch -R --dry-run` que el parche ya estaba aplicado en `geolocation.go`. El directorio vacío `db/db/` (propiedad de `root`, creado por un bind mount de la Parte 1) se eliminó con `sudo rmdir`. `git ls-files` no lista ninguno de los dos archivos y `db/db` no existe).*
 
-- [ ] **Tarea 1.3 — Estandarización del contexto de build por servicio (`<servicio>/`) y `.dockerignore` en los 7 servicios**
+- [x] **Tarea 1.3 — Estandarización del contexto de build por servicio (`<servicio>/`) y `.dockerignore` en los 7 servicios**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte I.2, Parte I.3, [`docs/adr/ADR-004.md`](adr/ADR-004.md)
   - **Criterio de cumplimiento verificable:** Typo `node_moules/` corregido a `node_modules/` en `api-pagos/.dockerignore`, archivos `Dockerfile.dockerignore` eliminados, `build_and_push.sh` actualizado y comando `docker build -f <servicio>/Dockerfile <servicio>/` finaliza con `exit code 0` en los 7 servicios.
+  - *(Completado el 2026-11-09: `COPY` ajustados al contexto propio en `web`, `db`, `api-facturas`, `api-transacciones` y `api-tarjetas`; typo corregido; `api-tarjetas/Dockerfile.dockerignore` y `db/Dockerfile.dockerignore` eliminados; `api-clientes/.dockerignore` excluye `Dockerfile` y `*.md`; `build_and_push.sh` y los README de `web`, `api-facturas` y `api-transacciones` usan `-f <servicio>/Dockerfile <servicio>/`. Los 7 `docker build` terminaron con `exit code 0` (contexto enviado al daemon entre 12 kB y 56 kB) y se revisó el contenido de cada imagen).*
 
 - [ ] **Tarea 1.4 — Actualización de runtimes en EOL (según tabla de Fase 0), usuarios `no-root` y `LABEL com.fintechnova.grupo=grupo16` en los 7 `Dockerfile`**
   - **Responsable:** `[CC]`
@@ -240,7 +241,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 | Fase | Estado (`Pendiente` / `En curso` / `Completada`) | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Responsable / Fecha | Observaciones |
 |---|---|---|---|---|---|
 | **Fase 0 — Validaciones y Relevamiento** | `Completada` | 0.3 y 0.5 (las 7 tareas cerradas) | `62aead6` / `a8247d4` / MR !8 | Equipo / 2026-11-08 | Puerta SSH aprobada (`ADR-007`). Riesgo abierto: disco de `docker-alumnos01`; la cátedra lo revisa, se vuelve a medir antes de la Etapa A. Ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md). |
-| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | 1.2 | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
+| **Fase 1 — Saneamiento y Dockerfiles** | `En curso` | 1.3 | `scripts/scan-baseline.sh` (local) | Equipo / 2026-11-09 | Línea base en [`docs/evidencia/fase1-linea-base/`](evidencia/fase1-linea-base/README.md). |
 | **Fase 2 — Pipeline de CI (DAG + Gates)** | `Pendiente` | — | — | — | — |
 | **Fase 3 — CD en Staging (`docker-alumnos01`)** | `Pendiente` | — | — | — | — |
 | **Fase 4 — Promoción y CD en AWS EC2** | `Pendiente` | — | — | — | Bloqueada hasta cerrar Fase 3 en verde y puerta SSH de Fase 0. |

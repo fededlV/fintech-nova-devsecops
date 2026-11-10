@@ -64,7 +64,7 @@ un JRE) no es opcional si quieren una imagen final liviana.
 
 ### Build y run manual
 ```sh
-docker build -t api-facturas:test -f api-facturas/Dockerfile .
+docker build -t api-facturas:test -f api-facturas/Dockerfile api-facturas/
 docker run --env-file api-facturas.env -p 8080:8080 api-facturas:test
 curl http://localhost:8080/facturas
 ```
