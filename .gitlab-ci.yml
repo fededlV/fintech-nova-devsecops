@@ -1,0 +1,242 @@
+# FinTech Nova (Grupo 16) - CI/CD pipeline.
+#
+# Stage A of docs/PLAN.md (incremental route): end-to-end slice for `web` only.
+#   build-images -> scan-images -> deploy-staging -> verify-staging
+# Stage B extends the SERVICE matrices to the 7 services; stage C adds the
+# static gates before build-images; stage D adds Docker Hub and production.
+#
+# Rules from CLAUDE.md: fail-fast guards, flat image names with group suffix,
+# no allow_failure, no :latest, pinned tool images, stdin logins and logout in
+# after_script. Plain scalars containing ": " become YAML mappings, so script
+# lines with that sequence use block scalars (`- |`).
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_TAG =~ /^v/
+
+stages:
+  - build
+  - scan
+  - deploy
+  - verify
+
+default:
+  timeout: 30 minutes
+
+variables:
+  ALUMNO: grupo16
+  TRIVY_IMAGE_TAG: "0.75.0"
+
+.registry-guards: &registry-guards
+  - ': "${CI_REGISTRY:?CI_REGISTRY no definido}"'
+  - ': "${ALUMNO:?ALUMNO no definido}"'
+  - ': "${CI_COMMIT_SHORT_SHA:?CI_COMMIT_SHORT_SHA no definido}"'
+
+.staging-rules: &staging-rules
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_TAG =~ /^v/
+
+# One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
+build-images:
+  stage: build
+  image: docker:29-cli
+  tags:
+    - runner-without-dind
+  parallel:
+    matrix:
+      - SERVICE: [web]
+  variables:
+    DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID
+  before_script:
+    - *registry-guards
+  script:
+    - IMAGE="$CI_REGISTRY/${SERVICE}-${ALUMNO}:$CI_COMMIT_SHORT_SHA"
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    # The daemon trusts the lab registry; the CLI inside this container does
+    # not, so existence is checked with a daemon pull, not manifest inspect.
+    - |
+      if pull_out=$(docker pull "$IMAGE" 2>&1); then
+        echo "INFO: $IMAGE already exists; reusing it without rebuilding."
+        exit 0
+      fi
+      # Missing tag or missing repository (first build) means "build it".
+      # Any other error (network, TLS, auth) stops the job.
+      if ! printf '%s' "$pull_out" | grep -qiE 'manifest unknown|name unknown|not found|repository name not known|does not exist'; then
+        echo "ERROR: could not check whether $IMAGE exists:"
+        printf '%s\n' "$pull_out"
+        exit 1
+      fi
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        echo "ERROR: $IMAGE does not exist. A v* tag must point to a commit already built by a branch pipeline."
+        exit 1
+      fi
+    - |
+      if [ -n "${DOCKERHUB_TOKEN_RO:-}" ] && [ -n "${DOCKERHUB_USER:-}" ]; then
+        printf '%s' "$DOCKERHUB_TOKEN_RO" | docker login -u "$DOCKERHUB_USER" --password-stdin
+      else
+        echo "INFO: Pipeline en rama no protegida; usando pull anónimo de imágenes base"
+      fi
+    - docker build --pull -t "$IMAGE" -f "$SERVICE/Dockerfile" "$SERVICE/"
+    - docker push "$IMAGE"
+  after_script:
+    # Shared daemon: remove only our own tag.
+    - docker logout "$CI_REGISTRY" || true
+    - docker logout || true
+    - docker rmi "$CI_REGISTRY/${SERVICE}-${ALUMNO}:$CI_COMMIT_SHORT_SHA" || true
+    - rm -rf "$DOCKER_CONFIG"
+
+# Full report (step A) and strict gate (step B) in one job to download the
+# Trivy DB once per service (ADR-003, Part IV.2).
+scan-images:
+  stage: scan
+  image:
+    name: aquasec/trivy:$TRIVY_IMAGE_TAG
+    entrypoint: [""]
+  tags:
+    - runner-without-dind
+  needs:
+    - build-images
+  parallel:
+    matrix:
+      - SERVICE: [web]
+  variables:
+    TRIVY_USERNAME: "$CI_REGISTRY_USER"
+    TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
+    TRIVY_CACHE_DIR: /tmp/trivy-cache
+    TRIVY_NO_PROGRESS: "true"
+  before_script:
+    - *registry-guards
+    - ': "${CA_CERTIFICATE:?CA_CERTIFICATE no definido}"'
+    # The lab registry uses a self-signed certificate: build a job-local bundle.
+    - |
+      ca_file=/tmp/lab-ca.crt
+      if [ -f "$CA_CERTIFICATE" ]; then ca_file=$CA_CERTIFICATE; else printf '%s\n' "$CA_CERTIFICATE" > "$ca_file"; fi
+      cat /etc/ssl/certs/ca-certificates.crt "$ca_file" > /tmp/ca-bundle.crt
+  script:
+    - export SSL_CERT_FILE=/tmp/ca-bundle.crt
+    - IMAGE="$CI_REGISTRY/${SERVICE}-${ALUMNO}:$CI_COMMIT_SHORT_SHA"
+    - mkdir -p reports
+    - trivy --version
+    - |
+      trivy image --image-src remote \
+        --db-repository public.ecr.aws/aquasecurity/trivy-db \
+        --java-db-repository public.ecr.aws/aquasecurity/trivy-java-db \
+        --exit-code 0 --format json --output "reports/trivy-image-${SERVICE}.json" "$IMAGE"
+    - trivy convert --format table --output "reports/trivy-image-${SERVICE}.txt" "reports/trivy-image-${SERVICE}.json"
+    - |
+      trivy image --image-src remote --skip-db-update --skip-java-db-update \
+        --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml \
+        --exit-code 1 "$IMAGE"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/
+
+# Stage A: only `web` exists, so deploy it alone (--no-deps). Compose still
+# loads every service, so all env files are generated.
+deploy-staging:
+  stage: deploy
+  tags:
+    - ssh-docker-alumnos01
+  needs:
+    - scan-images
+  <<: *staging-rules
+  environment:
+    name: staging
+    url: https://docker-alumnos01:$WEB_HTTPS_PORT
+  resource_group: staging
+  variables:
+    DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID
+    DEPLOY_SERVICES: web
+    MIN_FREE_MB: "2048"
+  before_script:
+    - *registry-guards
+    - ': "${WEB_HTTPS_PORT:?WEB_HTTPS_PORT no definido}"'
+    - ': "${DB_USER:?DB_USER no definido}"'
+    - ': "${DB_PASSWORD:?DB_PASSWORD no definido}"'
+    - ': "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD no definido}"'
+  script:
+    # Shared VM: stop early with a clear message if the disk is nearly full.
+    - |
+      docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo /)
+      free_mb=$(df -Pm "$docker_root" 2>/dev/null | awk 'NR==2 {print $4}')
+      [ -n "$free_mb" ] || free_mb=$(df -Pm / | awk 'NR==2 {print $4}')
+      echo "INFO: free space on $docker_root = ${free_mb} MB (minimum ${MIN_FREE_MB} MB)"
+      if [ "$free_mb" -lt "$MIN_FREE_MB" ]; then
+        echo "ERROR: not enough free disk space on docker-alumnos01; ask the course staff before deploying."
+        exit 1
+      fi
+    - DEPLOY_DIR="$HOME/devops/$CI_PROJECT_NAME"
+    - mkdir -p "$DEPLOY_DIR/envs"
+    - cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
+    - |
+      umask 077
+      {
+        printf 'COMPOSE_PROJECT_NAME=grupo16-staging\n'
+        printf 'REGISTRY_BASE=%s\n' "$CI_REGISTRY"
+        printf 'IMAGE_SUFFIX=-%s\n' "$ALUMNO"
+        printf 'IMAGE_TAG=%s\n' "$CI_COMMIT_SHORT_SHA"
+        printf 'WEB_HTTPS_PORT=%s\n' "$WEB_HTTPS_PORT"
+        printf 'DOCKER_NETWORK=grupo16-tp-network\n'
+        printf 'DB_VOLUME=grupo16-db-data\n'
+      } > "$DEPLOY_DIR/.env"
+      {
+        printf 'MYSQL_ROOT_PASSWORD=%s\n' "$MYSQL_ROOT_PASSWORD"
+        printf 'MYSQL_DATABASE=db_principal\n'
+        printf 'MYSQL_USER=%s\n' "$DB_USER"
+        printf 'MYSQL_PASSWORD=%s\n' "$DB_PASSWORD"
+      } > "$DEPLOY_DIR/envs/db.env"
+      for svc in clientes pagos facturas transacciones tarjetas; do
+        {
+          printf 'DB_HOST=db\n'
+          printf 'DB_PORT=3306\n'
+          printf 'DB_NAME=db_%s\n' "$svc"
+          printf 'DB_USER=%s\n' "$DB_USER"
+          printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+          printf 'PORT=8080\n'
+        } > "$DEPLOY_DIR/envs/api-$svc.env"
+      done
+      chmod 600 "$DEPLOY_DIR/.env" "$DEPLOY_DIR"/envs/*.env
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - cd "$DEPLOY_DIR"
+    - docker compose pull $DEPLOY_SERVICES
+    - docker logout "$CI_REGISTRY"
+    - docker compose up -d --no-deps $DEPLOY_SERVICES
+    - docker compose ps
+  after_script:
+    # Runs even if script failed: the registry session never stays on the VM.
+    - docker logout "$CI_REGISTRY" || true
+    - rm -rf "$DOCKER_CONFIG"
+
+verify-staging:
+  stage: verify
+  image: alpine:3.24
+  tags:
+    - runner-without-dind
+  needs:
+    - deploy-staging
+  <<: *staging-rules
+  environment:
+    name: staging
+    action: verify
+  variables:
+    GIT_STRATEGY: none
+    VERIFY_PATHS: /
+  script:
+    - ': "${WEB_HTTPS_PORT:?WEB_HTTPS_PORT no definido}"'
+    - apk add --no-cache curl
+    - |
+      base="https://docker-alumnos01:$WEB_HTTPS_PORT"
+      for path in $VERIFY_PATHS; do
+        echo "INFO: GET $base$path"
+        curl -k --fail --silent --show-error --output /dev/null \
+          --retry 10 --retry-delay 6 --retry-all-errors --max-time 10 \
+          --write-out "RESULT: $path -> %{http_code}\n" "$base$path"
+      done

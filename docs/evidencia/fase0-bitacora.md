@@ -154,3 +154,20 @@ Medidas acordadas:
 - ✅ La EC2 de prueba, su Security Group y la variable `EC2_TEST_IP` fueron eliminados (confirmado el 2026-11-08).
 - La rama `test/fase0-diagnostico` se conserva hasta la nueva medición del disco y después se borra (no se mergea).
 - Próximo paso: Fase 1, empezando por la tarea 1.1 (medición de referencia local).
+
+## Sesión 2026-11-09 — Nueva medición del disco antes de la Etapa A
+
+### 11. Disco de `docker-alumnos01`
+
+Se reejecutó el job `diag-staging-vm` del pipeline de `test/fase0-diagnostico`:
+
+| Dato | 2026-11-07 | 2026-11-09 |
+|---|---|---|
+| Tamaño de `/dev/sda1` | 48 GB | 79 GB |
+| Libre | 72 MB | 30 GB |
+| Uso | 100% | 61% |
+
+Docker `29.0.2`, Compose `v2.40.3`, 4 CPU y 16 GB de RAM sin cambios. `docker login` desde la VM sigue funcionando sin CA.
+
+Conclusión: la cátedra amplió el disco y el bloqueante queda resuelto. `deploy-staging` igual comprueba el espacio libre antes del `pull` (mínimo 2048 MB), porque la VM es compartida y se puede volver a llenar. La rama `test/fase0-diagnostico` ya no hace falta y se puede borrar.
+
