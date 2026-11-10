@@ -172,7 +172,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
     - [ ] **2.4.5 — `db`:** Remediación de 2 CRITICAL + 69 HIGH (base `mariadb:11.8.9-ubi9`: paquetes UBI9 como `ca-certificates` y `curl-minimal`, y binarios Go con stdlib `1.24.6`). Un MR a `develop`.
     - *(Nota sobre `api-transacciones`: el pre-scan confirmó que pasa el gate con 0 hallazgos; se verifica que mantenga exit code 0 tras las pruebas).*
   - **Criterio de cumplimiento verificable:** Para cada una de las 6 imágenes:
-    1. El comando del gate termina con `exit code 0` en local: `trivy image --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1 <servicio>`.
+    1. `scripts/prescan-gate.sh <directorio_de_salida>` informa `GATE <servicio> exit=0` para la imagen del servicio (build con contexto propio y gate de `scan-images`: Trivy `0.75.0`, `--severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml --exit-code 1`).
     2. Los linters y builds de la Sección 6 de `CLAUDE.md` siguen pasando con `exit code 0` sin regresiones.
     3. Cada excepción incorporada en `.trivyignore.yaml` tiene justificación técnica (`statement`) y vencimiento (`expired_at`).
     4. Cada uno de los 5 servicios remediados cuenta con su propio Merge Request individual mergeado a `develop`.
