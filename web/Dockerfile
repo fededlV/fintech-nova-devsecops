@@ -7,7 +7,8 @@ RUN npm run build
 
 FROM nginx:1.30-alpine
 LABEL com.fintechnova.grupo=grupo16
-RUN apk add --no-cache openssl \
+RUN apk upgrade --no-cache libxslt \
+    && apk add --no-cache openssl \
     && sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
     && mkdir -p /etc/nginx/ssl \
     && chown -R nginx:nginx /etc/nginx/ssl /var/cache/nginx
