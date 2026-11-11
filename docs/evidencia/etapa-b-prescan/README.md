@@ -52,3 +52,14 @@ Comprobaciones de 2.4.5: se probaron tres variantes con el gate. `11.8.9-ubi9` r
 Corrida completa de `scripts/prescan-gate.sh` (con `--pull`) el 2026-11-10 sobre la rama de la 2.4.5: las 6 imágenes informan `GATE <servicio> exit=0` (`db`, `api-clientes`, `api-pagos`, `api-facturas`, `api-transacciones`, `api-tarjetas`). `.trivyignore.yaml` sigue vacío: ninguna remediación necesitó excepciones.
 
 Linters de la Sección 6 de `CLAUDE.md` sobre los servicios remediados: `flake8` 7.1.1 en `api-clientes` (excluyendo el `venv/` local, que está en `.gitignore`), ESLint y `node --check` en `api-pagos`, `mvn -B verify` en `api-facturas`, `dotnet format --verify-no-changes` y `dotnet build -warnaserror` en `api-tarjetas`, y `gofmt -l` y `go vet` en `api-transacciones`: todos sin hallazgos. Hadolint con `--failure-threshold warning` da `exit=0` en los 5 Dockerfiles remediados. En `api-transacciones` y `web`, que la Tarea 2.4 no tocó, informa `DL3018` (warning), que ya estaba antes; la spec lo pasa a nivel informativo con `.hadolint.yaml` en la Tarea 2.1.
+
+## Remediación posterior al cierre: `db` (2026-11-11)
+
+El 2026-11-11, `scan-images: [db]` falló en el pipeline del MR !33 (commit `75c6dd7`, un cambio solo de documentación) con 7 hallazgos `HIGH`: `CVE-2026-53613` en `util-linux` `2.37.4-25.el9` y sus bibliotecas (`util-linux-core`, `libblkid`, `libfdisk`, `libmount`, `libsmartcols`, `libuuid`). La misma imagen había pasado el gate el día anterior (`develop`, `8031485`): el aviso entró a la base de Trivy después, y la base `mariadb:11.8.9-ubi9` todavía no trae el parche.
+
+- **Cambio:** `db/Dockerfile` ejecuta `microdnf -y upgrade` solo sobre esos 7 paquetes y luego `microdnf clean all`. `.trivyignore.yaml` sigue sin excepciones.
+- **Antes (local, mismos flags del gate):** `Total: 7 (HIGH: 7, CRITICAL: 0)`, `exit=1`.
+- **Después:** `util-linux` `2.37.4-28.el9_9.1`, 0 hallazgos, `exit=0`.
+- **Sin regresiones:** hadolint `v2.15.1` con `--failure-threshold warning` en `exit=0` (solo `DL3066` info), usuario `999` (`mysql`), `gosu` sigue ausente, el bucle de espera del entrypoint sigue en `{180..0}`. Prueba de integración con credenciales descartables: el contenedor llega a `healthy`, existen las 5 bases `db_*` y `db_clientes.clientes` devuelve los datos de `01-clientes.sql`.
+
+Este caso muestra que el gate puede pasar a rojo sin cambios en el repositorio, cuando se publica un CVE nuevo con parche disponible.

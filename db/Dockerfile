@@ -12,7 +12,12 @@ COPY init-scripts/ /docker-entrypoint-initdb.d/
 # server. On the shared staging VM that was not enough: init aborted and the
 # restart skipped it, leaving a volume with no databases. Raise the wait to
 # 180 attempts and fail the build if the upstream loop ever changes.
-RUN sed -i 's/\r$//' /docker-entrypoint-initdb.d/*.sh \
+#
+# util-linux 2.37.4-25.el9 in the base image fails the scan gate
+# (CVE-2026-53613): upgrade only that package set to the patched build.
+RUN microdnf -y upgrade util-linux util-linux-core libblkid libfdisk libmount libsmartcols libuuid \
+    && microdnf clean all \
+    && sed -i 's/\r$//' /docker-entrypoint-initdb.d/*.sh \
     && chmod +x /docker-entrypoint-initdb.d/*.sh \
     && rm -f /usr/local/bin/gosu \
     && grep -q 'for i in {30\.\.0}; do' /usr/local/bin/docker-entrypoint.sh \
