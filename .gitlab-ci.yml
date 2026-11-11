@@ -1,9 +1,9 @@
 # FinTech Nova (Grupo 16) - CI/CD pipeline.
 #
-# Stage A of docs/PLAN.md (incremental route): end-to-end slice for `web` only.
+# Stages A and B of docs/PLAN.md (incremental route), for the 7 services:
 #   build-images -> scan-images -> deploy-staging -> verify-staging
-# Stage B extends the SERVICE matrices to the 7 services; stage C adds the
-# static gates before build-images; stage D adds Docker Hub and production.
+# Stage C adds the static gates before build-images; stage D adds Docker Hub
+# and production.
 #
 # Rules from CLAUDE.md: fail-fast guards, flat image names with group suffix,
 # no allow_failure, no :latest, pinned tool images, stdin logins and logout in
@@ -139,9 +139,8 @@ scan-images:
     paths:
       - reports/
 
-# Stage B, step 1: the 7 images are built and scanned, but only `web` is
-# deployed (--no-deps) until step 2 extends the deploy. Compose still loads
-# every service, so all env files are generated.
+# Stage B: deploys the full stack and waits until every healthcheck passes
+# (api-facturas needs ~100 s). Then prunes old group images on the shared VM.
 deploy-staging:
   stage: deploy
   tags:
@@ -155,8 +154,8 @@ deploy-staging:
   resource_group: staging
   variables:
     DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID
-    DEPLOY_SERVICES: web
     MIN_FREE_MB: "2048"
+    WAIT_TIMEOUT_S: "300"
   before_script:
     - *registry-guards
     - ': "${WEB_HTTPS_PORT:?WEB_HTTPS_PORT no definido}"'
@@ -193,8 +192,9 @@ deploy-staging:
         exit 1
       fi
     - DEPLOY_DIR="$HOME/devops/$CI_PROJECT_NAME"
-    - mkdir -p "$DEPLOY_DIR/envs"
+    - mkdir -p "$DEPLOY_DIR/envs" "$DEPLOY_DIR/scripts"
     - cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
+    - cp scripts/cleanup-old-images.sh "$DEPLOY_DIR/scripts/cleanup-old-images.sh"
     - |
       umask 077
       {
@@ -225,10 +225,17 @@ deploy-staging:
       chmod 600 "$DEPLOY_DIR/.env" "$DEPLOY_DIR"/envs/*.env
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
     - cd "$DEPLOY_DIR"
-    - docker compose pull $DEPLOY_SERVICES
+    - docker compose pull
     - docker logout "$CI_REGISTRY"
-    - docker compose up -d --no-deps $DEPLOY_SERVICES
+    # Logs are not printed: they may contain connection details.
+    - |
+      if ! docker compose up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT_S"; then
+        echo "ERROR: the stack did not become healthy within ${WAIT_TIMEOUT_S} s."
+        docker compose ps -a
+        exit 1
+      fi
     - docker compose ps
+    - ./scripts/cleanup-old-images.sh 3
   after_script:
     # Runs even if script failed: the registry session never stays on the VM.
     - docker logout "$CI_REGISTRY" || true
@@ -247,7 +254,7 @@ verify-staging:
     action: verify
   variables:
     GIT_STRATEGY: none
-    VERIFY_PATHS: /
+    VERIFY_PATHS: "/ /api/clientes /api/pagos /api/facturas /api/transacciones /api/tarjetas"
   script:
     - ': "${WEB_HTTPS_PORT:?WEB_HTTPS_PORT no definido}"'
     - apk add --no-cache curl
