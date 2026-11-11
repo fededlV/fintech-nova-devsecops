@@ -181,7 +181,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 ## Fase 3: Despliegue Continuo en Staging (`docker-alumnos01`)
 
-- [ ] **Tarea 3.1 — Creación del script `scripts/cleanup-old-images.sh` filtrado por `label=com.fintechnova.grupo=grupo16`**
+- [x] **Tarea 3.1 — Creación del script `scripts/cleanup-old-images.sh` filtrado por `label=com.fintechnova.grupo=grupo16`** *(Completada el 2026-11-10: commit `50cdcff`, merge `24c6dc9` (MR !26) con pipeline en verde; `scripts/tests/cleanup-old-images.test.sh` valida en `docker:29.1.3-dind` aislado que se conservan las últimas `N` versiones con el label y no se tocan imágenes sin él; `shellcheck` v0.10.0 sin hallazgos).*
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.1.B.5
   - **Criterio de cumplimiento verificable:** Script ejecutable (`chmod +x`) validado con `shellcheck` / prueba controlada que conserva las últimas `N` versiones (por defecto `3`) de las imágenes con `label=com.fintechnova.grupo=grupo16` sin tocar imágenes sin ese label.

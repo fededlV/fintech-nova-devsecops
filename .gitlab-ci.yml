@@ -49,7 +49,7 @@ build-images:
     - runner-without-dind
   parallel:
     matrix:
-      - SERVICE: [web]
+      - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
   variables:
     DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID
   before_script:
@@ -104,7 +104,7 @@ scan-images:
     - build-images
   parallel:
     matrix:
-      - SERVICE: [web]
+      - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
   variables:
     TRIVY_USERNAME: "$CI_REGISTRY_USER"
     TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
@@ -139,8 +139,9 @@ scan-images:
     paths:
       - reports/
 
-# Stage A: only `web` exists, so deploy it alone (--no-deps). Compose still
-# loads every service, so all env files are generated.
+# Stage B, step 1: the 7 images are built and scanned, but only `web` is
+# deployed (--no-deps) until step 2 extends the deploy. Compose still loads
+# every service, so all env files are generated.
 deploy-staging:
   stage: deploy
   tags:
