@@ -225,8 +225,20 @@ Pipeline de `develop` tras el merge del MR !17 (commit `80d7d1a`): `build-images
 - **Corrección (`[YO]`):** cambiar a `*` el alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO`, y revisar el de `DOCKERHUB_TOKEN_RW`.
 - **Verificación pendiente:** un Retry no sirve, porque con la imagen ya publicada el job termina antes del login. Hace falta un commit nuevo en `develop`: el log de `build-images` debe mostrar dos `Login Succeeded` (registry del laboratorio y Docker Hub) y no debe mostrar el mensaje de pull anónimo.
 
-### 19. Pendientes
+### 19. Verificación del punto 18 en `develop`
 
-- La tarea 2.2 sigue abierta hasta verificar el punto 18 en `develop`.
+- **Corrección aplicada (`[YO]`, 2026-11-11):** alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` cambiado de `staging` a `*`.
+- **Commit nuevo en `develop`:** `42efea2` (merge del MR de `fix/db-util-linux-cve`, pipeline 16601).
+- **Evidencia:** `build-images: [web]` (job `106943`) muestra dos `Login Succeeded`, el del registry del laboratorio y el de Docker Hub dentro del bloque condicional, y ya no imprime el mensaje de pull anónimo. BuildKit pide los tokens autenticados (`[auth] library/node:pull token for registry-1.docker.io`, `[auth] library/nginx:pull token for registry-1.docker.io`). El `after_script` cierra las dos sesiones y borra el tag local.
+- **Digest:** la imagen `web-grupo16:42efea26` tiene el mismo digest `sha256:ffe7fe86…bf63e` que `8031485c`, porque el contenido de `web/` no cambió.
+
+Con esto se cumple el criterio completo de la tarea 2.2.
+
+### 20. Gate de `db` en rojo sin cambios en el repositorio
+
+El pipeline del MR !33 (commit `75c6dd7`, solo documentación) falló en `scan-images: [db]` por `CVE-2026-53613` (`util-linux`), publicado en la base de Trivy después del pipeline 16570. Se corrigió en `2a4a815` (merge `42efea2`). Detalle en [`docs/evidencia/etapa-b-prescan/README.md`](etapa-b-prescan/README.md#remediación-posterior-al-cierre-db-2026-11-11).
+
+### 21. Pendientes
+
 - `trivy convert` informa `No enabled scanners found. Summary table will not be displayed`: revisar el contenido de `reports/trivy-image-<servicio>.txt`.
 - Tarea 3.2: push a `main` en verde y prueba de fallo forzado de `docker compose pull`.
