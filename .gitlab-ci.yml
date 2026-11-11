@@ -230,7 +230,7 @@ deploy-staging:
     # Logs are not printed: they may contain connection details.
     - |
       if ! docker compose up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT_S"; then
-        echo "ERROR: the stack did not become healthy within ${WAIT_TIMEOUT_S} s."
+        echo "ERROR: the stack did not become healthy (a service failed its healthcheck or the ${WAIT_TIMEOUT_S} s timeout expired)."
         docker compose ps -a
         exit 1
       fi
