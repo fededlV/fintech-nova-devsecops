@@ -60,6 +60,25 @@ lint-yaml:
     - yamllint .gitlab-ci.yml docker-compose.yml .yamllint.yml .hadolint.yaml .trivyignore.yaml
     - ./scripts/validate-compose-policy.sh docker-compose.yml
 
+# Dockerfile best practices on the 7 services (Part IV.1, row 3). The policy in
+# .hadolint.yaml fails on `warning` and above. The plain v2.15.1 tag is a
+# scratch image without /bin/sh, so the job uses the Alpine variant of the same
+# release.
+lint-dockerfiles:
+  stage: static
+  image:
+    name: hadolint/hadolint:v2.15.1-alpine
+    entrypoint: [""]
+  tags:
+    - runner-without-dind
+  needs: []
+  script:
+    - hadolint --version
+    - >-
+      hadolint --no-color --config .hadolint.yaml
+      web/Dockerfile db/Dockerfile api-clientes/Dockerfile api-pagos/Dockerfile
+      api-facturas/Dockerfile api-transacciones/Dockerfile api-tarjetas/Dockerfile
+
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
   stage: build
@@ -68,6 +87,7 @@ build-images:
     - runner-without-dind
   needs:
     - lint-yaml
+    - lint-dockerfiles
   parallel:
     matrix:
       - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
