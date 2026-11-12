@@ -198,3 +198,47 @@ Pipeline de `develop` tras el merge del MR !17 (commit `80d7d1a`): `build-images
 
 - Las tareas 2.2 y 3.2 siguen abiertas: sus criterios exigen los 7 servicios y los 6 endpoints (Etapa B).
 - Próximo paso: Etapa B. Antes de ampliar la matriz, escanear localmente las otras 6 imágenes con los flags del gate (`db` parte de una línea base con CVEs `CRITICAL`/`HIGH` con parche).
+
+## Sesión 2026-11-11 — Evidencia de la tarea 2.2 (Etapa B)
+
+### 16. Pipelines de referencia
+
+- Rama protegida `develop`, commit `8031485`: [pipeline 16570](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16570), con `build-images` (x7) y `scan-images` (x7) en verde.
+- Merge Request !32 (rama no protegida, commit `c69ffc0`): [pipeline 16568](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16568), con `build-images` (x7) y `scan-images` (x7) en verde.
+
+### 17. Comprobaciones del criterio de la tarea 2.2
+
+| Comprobación | Evidencia (pipeline 16570) | Resultado |
+|---|---|---|
+| Imagen candidata publicada con el esquema plano | `build-images: [web]` publica `$CI_REGISTRY/web-grupo16:8031485c` con `digest: sha256:ffe7fe86bfc28f627938da4f8ba43c09528ed71d85aebebfd38a1567044bf63e` | Cumple |
+| Reejecutar `build-images` sobre un SHA existente no cambia el digest | Retry de `build-images: [web]` (job `106890`): informa `already exists; reusing it without rebuilding`, no ejecuta `docker build` ni `docker push`, y el `docker rmi` del `after_script` muestra el mismo digest `sha256:ffe7fe86…bf63e` | Cumple |
+| Etiquetas locales eliminadas en `after_script` | En ambas corridas: `docker logout` de `$CI_REGISTRY` y de Docker Hub, `Untagged: …/web-grupo16:8031485c`, `Deleted: sha256:16a6d6d4…` y `rm -rf "$DOCKER_CONFIG"` | Cumple |
+| `scan-images` de `api-facturas` no descarga las bases por segunda vez | Job `106631`, Trivy `0.75.0` con `--image-src remote`. Paso A: descarga `trivy-db` (02:55:11Z a 02:56:37Z) y `trivy-java-db` (02:56:47Z a 02:58:43Z). Paso B (`--skip-db-update --skip-java-db-update`): empieza a las 02:58:49Z y termina a las 02:58:50Z sin ninguna línea `Downloading` | Cumple |
+| Gate de `api-facturas` | Paso B: 0 vulnerabilidades `CRITICAL`/`HIGH` en `alpine 3.24.4` y en `app/api-facturas.jar` | Cumple |
+| Artifacts descargables | `reports/: found 3 matching artifact files and directories`, subida `201 Created`; `reports/trivy-image-api-facturas.json` y `.txt` descargados desde la interfaz de GitLab | Cumple |
+
+### 18. Hallazgo: `build-images` usa pull anónimo en la rama protegida
+
+- **Síntoma:** en `develop` (pipeline 16570), `build-images: [web]` imprime `INFO: Pipeline en rama no protegida; usando pull anónimo de imágenes base`. Según `docs/ESPECIFICACION.md` (Parte V.3.A, tabla maestra de variables), en una rama protegida el job debe autenticarse en Docker Hub con `DOCKERHUB_TOKEN_RO`.
+- **Causa:** `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` están cargadas en GitLab con alcance de entorno `staging`, no `*`. `build-images` no declara `environment:`, así que GitLab no le entrega variables con alcance de entorno y el login condicional toma la rama del pull anónimo. La especificación es correcta; la desviación está en la configuración de la interfaz de GitLab.
+- **Impacto:** los jobs terminan en verde, pero las imágenes base se descargan con el cupo anónimo de Docker Hub y el camino autenticado nunca se ejecutó en CI. `promote-images` y `deploy-production` (Fase 4) necesitan estas mismas variables fuera del entorno `staging`.
+- **Corrección (`[YO]`):** cambiar a `*` el alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO`, y revisar el de `DOCKERHUB_TOKEN_RW`.
+- **Verificación pendiente:** un Retry no sirve, porque con la imagen ya publicada el job termina antes del login. Hace falta un commit nuevo en `develop`: el log de `build-images` debe mostrar dos `Login Succeeded` (registry del laboratorio y Docker Hub) y no debe mostrar el mensaje de pull anónimo.
+
+### 19. Verificación del punto 18 en `develop`
+
+- **Corrección aplicada (`[YO]`, 2026-11-11):** alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` cambiado de `staging` a `*`.
+- **Commit nuevo en `develop`:** `42efea2` (merge del MR de `fix/db-util-linux-cve`, pipeline 16601).
+- **Evidencia:** `build-images: [web]` (job `106943`) muestra dos `Login Succeeded`, el del registry del laboratorio y el de Docker Hub dentro del bloque condicional, y ya no imprime el mensaje de pull anónimo. BuildKit pide los tokens autenticados (`[auth] library/node:pull token for registry-1.docker.io`, `[auth] library/nginx:pull token for registry-1.docker.io`). El `after_script` cierra las dos sesiones y borra el tag local.
+- **Digest:** la imagen `web-grupo16:42efea26` tiene el mismo digest `sha256:ffe7fe86…bf63e` que `8031485c`, porque el contenido de `web/` no cambió.
+
+Con esto se cumple el criterio completo de la tarea 2.2.
+
+### 20. Gate de `db` en rojo sin cambios en el repositorio
+
+El pipeline del MR !33 (commit `75c6dd7`, solo documentación) falló en `scan-images: [db]` por `CVE-2026-53613` (`util-linux`), publicado en la base de Trivy después del pipeline 16570. Se corrigió en `2a4a815` (merge `42efea2`). Detalle en [`docs/evidencia/etapa-b-prescan/README.md`](etapa-b-prescan/README.md#remediación-posterior-al-cierre-db-2026-11-11).
+
+### 21. Pendientes
+
+- `trivy convert` informa `No enabled scanners found. Summary table will not be displayed`: revisar el contenido de `reports/trivy-image-<servicio>.txt`.
+- Tarea 3.2: push a `main` en verde y prueba de fallo forzado de `docker compose pull`.
