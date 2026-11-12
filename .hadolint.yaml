@@ -1,0 +1,14 @@
+# Hadolint policy for the lint-dockerfiles gate
+# (docs/ESPECIFICACION.md Part IV.1, row 3).
+#
+# `error` and `warning` findings block the pipeline; `info` and `style` are
+# reported only.
+failure-threshold: warning
+
+override:
+  info:
+    # Pinning the exact version of every apt/apk package breaks reproducible
+    # builds when the distribution rotates patch releases, so these two rules
+    # are reported instead of enforced. Base images stay pinned (C-35).
+    - DL3008
+    - DL3018
