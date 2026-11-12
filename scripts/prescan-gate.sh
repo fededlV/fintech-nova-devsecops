@@ -7,7 +7,7 @@ cd "$REPO"
 for svc in db api-clientes api-pagos api-facturas api-transacciones api-tarjetas; do
   img="prescan/$svc:local"
   echo "== build $svc"
-  if ! docker build --pull -q -t "$img" -f "$svc/Dockerfile" "$svc/" > "$OUT/build-$svc.log" 2>&1; then
+  if ! docker build --pull -q --build-arg "SECURITY_PATCH_DATE=$(date -u +%Y-%m-%d)" -t "$img" -f "$svc/Dockerfile" "$svc/" > "$OUT/build-$svc.log" 2>&1; then
     echo "BUILD FAILED $svc"; tail -20 "$OUT/build-$svc.log"; continue
   fi
   echo "== gate $svc"

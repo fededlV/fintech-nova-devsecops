@@ -66,8 +66,10 @@ Aplicando la estrategia **"Primero reducir, después aceptar"**, la reducción p
 
 > [!NOTE]
 > **Trade-off sobre `apk upgrade` / `apt-get upgrade` en Dockerfiles:**
-> Ejecutar `apk upgrade --no-cache` o `apt-get upgrade -y` dentro del `Dockerfile` permite aplicar parches de seguridad publicados después del último build de la imagen oficial, pero introduce dos contrapartidas: (1) pierde determinismo estricto entre builds realizados en fechas distintas y (2) Hadolint lo advierte con las reglas `DL3017` / `DL3005` `[VERIFICAR comportamiento con la versión fijada de Hadolint]`.
+> Ejecutar `apk upgrade --no-cache` o `apt-get upgrade -y` dentro del `Dockerfile` permite aplicar parches de seguridad publicados después del último build de la imagen oficial, pero introduce dos contrapartidas: (1) pierde determinismo estricto entre builds realizados en fechas distintas y (2) Hadolint lo advertía con las reglas `DL3017` / `DL3005`. **Verificado el 2026-11-12:** `hadolint/hadolint:v2.15.1-alpine` ya no reporta esas reglas.
 > En `SEGURIDAD.md` se documentará este trade-off explicando que la práctica madura en la industria consiste en **fijar la imagen base por digest (`@sha256:...`) y reconstruir periódicamente con `docker build --pull`**.
+>
+> **Decisión del 2026-11-12:** la etapa final de los 7 `Dockerfile` actualiza **todos** los paquetes del SO (`apk upgrade --no-cache`, `apt-get upgrade -y` o `microdnf -y upgrade`), no una lista fija. Motivo: `scan-images [db]` falló sin cambios en `db` por `perl-DBI` (CVE-2026-78030 y CVE-2026-88815, HIGH con parche en UBI 9.9), y la actualización selectiva habría obligado a perseguir cada paquete a mano. Para que el caché de capas del daemon compartido no conserve una capa vieja, `build-images` pasa `--build-arg SECURITY_PATCH_DATE=<fecha UTC>`; al cambiar la fecha se invalida la capa de actualización y los paquetes se refrescan como mínimo una vez por día. No es un secreto, así que no contradice la regla de `--build-arg`. Cada `$CI_COMMIT_SHORT_SHA` sigue apuntando a una única imagen inmutable y escaneada.
 
 ---
 
@@ -269,7 +271,7 @@ Para resolverlo sin perder la separación lógica entre reporte completo y gate 
 Un commit que ayer pasó en verde hoy puede fallar en `scan-images` porque durante la noche se publicó un nuevo CVE `CRITICAL`/`HIGH` con parche en la base de Trivy para un paquete incluido en la imagen.
 **Procedimiento de respuesta (a documentar en `SEGURIDAD.md`):**
 1. Inspeccionar el artifact `reports/trivy-image-<servicio>.json` para identificar el paquete afectado y la versión que corrige el CVE (`FixedVersion`).
-2. Crear un commit nuevo que actualice la versión de la dependencia o de la imagen base. Si solo hace falta reconstruir sin caché de la capa base (`docker build --pull`), también se necesita un commit nuevo, porque `build-images` no reconstruye un `$CI_COMMIT_SHORT_SHA` existente (Parte II.4).
+2. Si el paquete es del SO, alcanza con un commit nuevo en un día posterior: el build vuelve a ejecutar la actualización completa de paquetes (`SECURITY_PATCH_DATE`, Parte I.4) e incorpora el parche. Si el parche se publicó el mismo día de un build anterior, la capa de actualización de ese día está en caché y hace falta esperar al día siguiente o usar la excepción del paso 3. Si es una dependencia de lenguaje (npm, Maven, pip, NuGet) o de la imagen base, el commit nuevo debe actualizar su versión. En todos los casos se necesita un commit nuevo, porque `build-images` no reconstruye un `$CI_COMMIT_SHORT_SHA` existente (Parte II.4).
 3. Solo si el parche publicado requiere una migración mayor incompatible en el corto plazo, registrar el CVE en `.trivyignore.yaml` con su justificación técnica (`statement`), controles compensatorios y una fecha de expiración (`expired_at`) cercana, dejando trazabilidad en el commit.
 
 ### 4. Controles Compensatorios Verificables en el Repositorio
