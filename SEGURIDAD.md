@@ -42,6 +42,16 @@ Decisión del 2026-11-12 (ver `docs/ESPECIFICACION.md` Parte I.4): la etapa fina
 
 ## 5. Gestión de Excepciones y Riesgos Aceptados
 
+### 5.0. Falsos Positivos Auditados de Gitleaks (`.gitleaksignore`)
+
+| Fingerprint | Regla | Justificación |
+|---|---|---|
+| `f1036a5745083e2b01c426b18bc913947dfaf0c6:docs/evidencia/fase0-bitacora.md:generic-api-key:270` | `generic-api-key` | Línea 270 de la bitácora de la Fase 0: la etiqueta de imagen citada allí no existe y se usó a propósito para provocar un fallo de pull (`manifest unknown`). No es una credencial: la regla se activó por la entropía del sufijo numérico de la etiqueta. Esa etiqueta no se repite aquí para no generar un falso positivo nuevo. Auditado el 2026-11-12. |
+
+El fingerprint incluye el SHA del commit, así que solo cubre el commit original. Para que el falso positivo no reaparezca si ese contenido se reescribe (squash o rebase), la línea lleva además el marcador inline `gitleaks:allow`, que Gitleaks respeta en cualquier commit.
+
+Una credencial real nunca se agrega a `.gitleaksignore`: se revoca, se rota y se corrige el historial según el protocolo de la Parte IV.1.
+
 ### 5.1. Excepciones Temporales con Vencimiento (`.trivyignore.yaml`)
 
 `[COMPLETAR EN FASE 2]`
