@@ -1,0 +1,10 @@
+# yamllint policy for the lint-yaml gate (docs/ESPECIFICACION.md Part IV.1, row 7).
+# Starts from the default rule set; any error blocks the pipeline.
+extends: default
+
+rules:
+  # Compose and GitLab CI files are single-document and conventionally omit "---".
+  document-start: disable
+  # Image references, healthcheck commands and CI script lines are single
+  # strings that cannot be wrapped without changing their meaning.
+  line-length: disable
