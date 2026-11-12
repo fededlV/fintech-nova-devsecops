@@ -79,6 +79,76 @@ lint-dockerfiles:
       web/Dockerfile db/Dockerfile api-clientes/Dockerfile api-pagos/Dockerfile
       api-facturas/Dockerfile api-transacciones/Dockerfile api-tarjetas/Dockerfile
 
+# Language linters of the 6 application services (Part IV.1, row 7). One matrix
+# job per service, each in the runtime image its Dockerfile builds with
+# (open questions §2.3), so build-images needs a single `lint-code`.
+lint-code:
+  stage: static
+  image: $LINT_IMAGE
+  tags:
+    - runner-without-dind
+  needs: []
+  parallel:
+    matrix:
+      - SERVICE: api-clientes
+        LINT_IMAGE: "python:3.12-slim"
+      - SERVICE: api-pagos
+        LINT_IMAGE: "node:24-alpine"
+      - SERVICE: web
+        LINT_IMAGE: "node:24-alpine"
+      - SERVICE: api-facturas
+        LINT_IMAGE: "maven:3.9-eclipse-temurin-21"
+      - SERVICE: api-transacciones
+        LINT_IMAGE: "golang:1.27-alpine"
+      - SERVICE: api-tarjetas
+        LINT_IMAGE: "mcr.microsoft.com/dotnet/sdk:10.0"
+  variables:
+    FLAKE8_VERSION: "7.1.1"
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    DOTNET_NOLOGO: "1"
+  script:
+    - cd "$SERVICE"
+    - |
+      case "$SERVICE" in
+        api-clientes)
+          pip install --no-cache-dir --quiet "flake8==$FLAKE8_VERSION"
+          flake8 --version
+          flake8 .
+          ;;
+        api-pagos)
+          npm ci --no-audit --no-fund
+          find src -name '*.js' -exec node --check {} +
+          npm run lint
+          ;;
+        web)
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run build
+          ;;
+        api-facturas)
+          mvn -B --no-transfer-progress test-compile
+          ;;
+        api-transacciones)
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "ERROR: gofmt reports unformatted files:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+          go vet ./...
+          ;;
+        api-tarjetas)
+          dotnet restore ApiTarjetas.csproj --locked-mode
+          dotnet format ApiTarjetas.csproj --verify-no-changes --no-restore
+          dotnet build ApiTarjetas.csproj -warnaserror --no-restore
+          ;;
+        *)
+          echo "ERROR: no linter defined for SERVICE=$SERVICE"
+          exit 1
+          ;;
+      esac
+
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
   stage: build
@@ -88,6 +158,7 @@ build-images:
   needs:
     - lint-yaml
     - lint-dockerfiles
+    - lint-code
   parallel:
     matrix:
       - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
