@@ -17,8 +17,10 @@ COPY init-scripts/ /docker-entrypoint-initdb.d/
 # base image was built, so a patched CVE never waits for a new base tag. CI
 # passes the build date in SECURITY_PATCH_DATE: a new value invalidates the
 # layer cache of the shared daemon, so packages are refreshed once a day.
+# The mariadb repo stays disabled here: the server version only changes with a
+# deliberate bump of the pinned base tag (C-35), never as a side effect.
 ARG SECURITY_PATCH_DATE=unset
-RUN microdnf -y upgrade \
+RUN microdnf -y upgrade --disablerepo=mariadb \
     && microdnf clean all \
     && sed -i 's/\r$//' /docker-entrypoint-initdb.d/*.sh \
     && chmod +x /docker-entrypoint-initdb.d/*.sh \
