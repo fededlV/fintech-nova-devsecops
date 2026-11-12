@@ -41,10 +41,10 @@ services:
 EOF
 }
 
-# expect <name> <exit code> <output regex> <compose file>
+# expect <name> <exit code> <output regex> <script argument>...
 expect() {
-  local name="$1" want_rc="$2" want_re="$3" file="$4" out rc=0
-  out="$("$SCRIPT" "$file" 2>&1)" || rc=$?
+  local name="$1" want_rc="$2" want_re="$3" out rc=0
+  out="$("$SCRIPT" "${@:4}" 2>&1)" || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     echo "FAIL: $name: exit $rc, expected $want_rc"
     echo "$out" | sed 's/^/    /'
@@ -129,6 +129,7 @@ printf 'services: [unclosed\n' > "$WORK/broken.yml"
 expect "invalid YAML" 2 "" "$WORK/broken.yml"
 printf 'volumes: {}\n' > "$WORK/empty.yml"
 expect "no services" 2 "services" "$WORK/empty.yml"
+expect "more than one file" 2 "usage" "$REPO/docker-compose.yml" "$WORK/empty.yml"
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures test(s) failed"
