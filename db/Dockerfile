@@ -13,9 +13,14 @@ COPY init-scripts/ /docker-entrypoint-initdb.d/
 # restart skipped it, leaving a volume with no databases. Raise the wait to
 # 180 attempts and fail the build if the upstream loop ever changes.
 #
-# util-linux 2.37.4-25.el9 in the base image fails the scan gate
-# (CVE-2026-53613): upgrade only that package set to the patched build.
-RUN microdnf -y upgrade util-linux util-linux-core libblkid libfdisk libmount libsmartcols libuuid \
+# The same layer applies every OS security update published after the upstream
+# base image was built, so a patched CVE never waits for a new base tag. CI
+# passes the build date in SECURITY_PATCH_DATE: a new value invalidates the
+# layer cache of the shared daemon, so packages are refreshed once a day.
+# The mariadb repo stays disabled here: the server version only changes with a
+# deliberate bump of the pinned base tag (C-35), never as a side effect.
+ARG SECURITY_PATCH_DATE=unset
+RUN microdnf -y upgrade --disablerepo=mariadb \
     && microdnf clean all \
     && sed -i 's/\r$//' /docker-entrypoint-initdb.d/*.sh \
     && chmod +x /docker-entrypoint-initdb.d/*.sh \
