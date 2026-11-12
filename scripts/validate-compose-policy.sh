@@ -17,6 +17,12 @@
 # Needs: python3 with PyYAML (both ship in the yamllint CI image).
 set -eu
 
+# A second file would be silently skipped, so it is rejected.
+if [ "$#" -gt 1 ]; then
+  echo "usage: $0 [compose-file]  (one file at most; got $#)" >&2
+  exit 2
+fi
+
 compose_file="${1:-docker-compose.yml}"
 
 exec python3 - "$compose_file" <<'PY'
