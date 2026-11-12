@@ -20,6 +20,8 @@
 
 ### 3.2. Trade-off sobre `apk/apt upgrade` frente a Fijación por Digest
 
+Decisión del 2026-11-12 (ver `docs/ESPECIFICACION.md` Parte I.4): la etapa final de los 7 `Dockerfile` aplica todas las actualizaciones de seguridad del SO, y `build-images` pasa `SECURITY_PATCH_DATE` para invalidar una vez por día la capa de actualización en el caché del daemon compartido. Se acepta perder determinismo entre builds de fechas distintas a cambio de que un CVE del SO con parche no bloquee el pipeline hasta que se publique un tag nuevo de la imagen base. La trazabilidad se mantiene porque cada SHA corresponde a una única imagen inmutable que pasa por `scan-images` antes de desplegarse.
+
 `[COMPLETAR EN FASE 5]`
 
 ## 4. Evolución de Vulnerabilidades: Medición Oficial "Antes vs. Después"

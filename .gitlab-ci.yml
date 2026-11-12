@@ -227,7 +227,11 @@ build-images:
       else
         echo "INFO: Pipeline en rama no protegida; usando pull anónimo de imágenes base"
       fi
-    - docker build --pull -t "$IMAGE" -f "$SERVICE/Dockerfile" "$SERVICE/"
+    # The date only invalidates the cached OS-upgrade layer; it is not a secret.
+    - >-
+      docker build --pull
+      --build-arg "SECURITY_PATCH_DATE=$(date -u +%Y-%m-%d)"
+      -t "$IMAGE" -f "$SERVICE/Dockerfile" "$SERVICE/"
     - docker push "$IMAGE"
   after_script:
     # Shared daemon: remove only our own tag.
