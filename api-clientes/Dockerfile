@@ -1,6 +1,6 @@
 # Etapa 1: Builder
-# Usamos una imagen de Python 3.11 reducida para compilar e instalar dependencias
-FROM python:3.11-slim AS builder
+# Usamos una imagen de Python 3.12 reducida para compilar e instalar dependencias
+FROM python:3.12-slim AS builder
 
 # Establecemos el directorio de trabajo
 WORKDIR /app
@@ -21,13 +21,20 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Etapa 2: Runner (Imagen final)
 # Usamos nuevamente una imagen base slim para que sea liviana
-FROM python:3.11-slim
+FROM python:3.12-slim
+LABEL com.fintechnova.grupo=grupo16
 
 # Configuramos variables de entorno de Python
 # PYTHONDONTWRITEBYTECODE: evita que Python escriba archivos .pyc en el disco
 # PYTHONUNBUFFERED: asegura que la salida de stdout/stderr se imprima directamente, útil para logs en Docker
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
+
+# Aplicamos las actualizaciones de seguridad de Debian publicadas después de la
+# imagen base (por ejemplo zlib1g, CVE-2026-76844 y CVE-2026-85091)
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # Creamos un usuario "no-root" por motivos de seguridad
 RUN adduser --disabled-password --gecos '' appuser
