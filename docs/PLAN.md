@@ -140,7 +140,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
 
 ## Fase 2: Pipeline de CI (Controles Estáticos, Build y Escaneo de Candidatos)
 
-- [ ] **Tarea 2.1 — Creación de archivos de políticas (`.yamllint.yml`, `.hadolint.yaml`, `.trivyignore.yaml`, `.gitleaksignore`) y `scripts/validate-compose-policy.sh`**
+- [x] **Tarea 2.1 — Creación de archivos de políticas (`.yamllint.yml`, `.hadolint.yaml`, `.trivyignore.yaml`, `.gitleaksignore`) y `scripts/validate-compose-policy.sh`** *(Completada el 2026-11-12: commit `1104fd2`, merge `60b3771` (MR !39); con `pipelinecomponents/yamllint:0.35.0` y `hadolint/hadolint:v2.15.1`, `yamllint .gitlab-ci.yml docker-compose.yml`, `hadolint` sobre los 7 `Dockerfile` y `./scripts/validate-compose-policy.sh` terminaron en local con `exit code 0`; `scripts/tests/validate-compose-policy.test.sh` cubre 27 casos).*
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte IV.1 (filas 1 a 7)
   - **Criterio de cumplimiento verificable:** `yamllint .gitlab-ci.yml docker-compose.yml`, `hadolint <servicio>/Dockerfile` (x7) y `./scripts/validate-compose-policy.sh` finalizan localmente con `exit code 0`.

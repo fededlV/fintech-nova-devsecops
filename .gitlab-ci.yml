@@ -2,8 +2,10 @@
 #
 # Stages A and B of docs/PLAN.md (incremental route), for the 7 services:
 #   build-images -> scan-images -> deploy-staging -> verify-staging
-# Stage C adds the static gates before build-images; stage D adds Docker Hub
-# and production.
+# Stage C adds the static gates before build-images, one at a time: each gate
+# declares `needs: []` and is listed in the `needs:` of build-images, so no
+# image is built from a commit that a gate rejects. Stage D adds Docker Hub and
+# production.
 #
 # Rules from CLAUDE.md: fail-fast guards, flat image names with group suffix,
 # no allow_failure, no :latest, pinned tool images, stdin logins and logout in
@@ -17,6 +19,7 @@ workflow:
     - if: $CI_COMMIT_TAG =~ /^v/
 
 stages:
+  - static
   - build
   - scan
   - deploy
@@ -41,12 +44,30 @@ variables:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
     - if: $CI_COMMIT_TAG =~ /^v/
 
+# YAML syntax and style of the pipeline, Compose and policy files, plus the
+# Compose policy that trivy config cannot check (Part IV.1, rows 6 and 7).
+# The course template gitlab-ci-ejemplo.yml is not ours and is not linted.
+lint-yaml:
+  stage: static
+  image:
+    name: pipelinecomponents/yamllint:0.35.0
+    entrypoint: [""]
+  tags:
+    - runner-without-dind
+  needs: []
+  script:
+    - yamllint --version
+    - yamllint .gitlab-ci.yml docker-compose.yml .yamllint.yml .hadolint.yaml .trivyignore.yaml
+    - ./scripts/validate-compose-policy.sh docker-compose.yml
+
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
   stage: build
   image: docker:29-cli
   tags:
     - runner-without-dind
+  needs:
+    - lint-yaml
   parallel:
     matrix:
       - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
