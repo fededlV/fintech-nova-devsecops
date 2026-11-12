@@ -155,6 +155,9 @@ lint-code:
 # pipeline and the credential must be revoked and rotated. Audited false
 # positives are ignored by fingerprint in .gitleaksignore (see SEGURIDAD.md).
 # The report is redacted so the artifact never carries the secret itself.
+# --log-opts=HEAD limits the scan to the history of the commit under test:
+# the default (--all) also reads refs left behind in a reused build directory,
+# such as commits from an earlier pipeline that a force-push already replaced.
 secret-detection:
   stage: static
   image:
@@ -169,7 +172,7 @@ secret-detection:
     - gitleaks version
     - mkdir -p reports
     - >-
-      gitleaks git --no-banner --redact --exit-code 1
+      gitleaks git --no-banner --redact --exit-code 1 --log-opts=HEAD
       --gitleaks-ignore-path .gitleaksignore
       --report-format json --report-path reports/gitleaks.json .
   artifacts:
