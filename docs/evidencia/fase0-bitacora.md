@@ -1,0 +1,244 @@
+# Bitácora de la Fase 0 — Validaciones de Entorno (Grupo 16)
+
+Registro de trabajo para retomar la Fase 0 en otra sesión. Complementa el checklist de [`docs/PLAN.md`](../PLAN.md) (fuente de verdad del estado de cada tarea) y las decisiones de [`docs/ESPECIFICACION.md`](../ESPECIFICACION.md) → *Preguntas abiertas*.
+
+## Sesión 2026-11-07
+
+### 1. Resolución de las Preguntas abiertas
+
+El equipo resolvió las preguntas abiertas de `docs/ESPECIFICACION.md` (commit `72ca616`). Una auditoría posterior detectó inconsistencias, que se corrigieron en el commit `ce0d0a8`:
+
+| Bloqueante | Corrección |
+|---|---|
+| `cytopia/yamllint:1.35.1` no existe en Docker Hub (el repositorio solo publica `1`, `1.26` y `latest`) | Se fija `pipelinecomponents/yamllint:0.35.0`, que incluye yamllint 1.37.1 (verificado con `yamllint --version`) |
+| El healthcheck de `api-clientes` y el job `lint-python` seguían usando `python:3.11-slim` | Se alinean con `python:3.12-slim` |
+| El healthcheck de `api-facturas` usaba `eclipse-temurin:21-jre` | Se alinea con `eclipse-temurin:21-jre-alpine` |
+| `lint-dotnet` decía "`sdk:8.0` (o `10.0`)" | Se fija `mcr.microsoft.com/dotnet/sdk:10.0` |
+| `gitlab-ci-ejemplo.yml` figuraba como base "canónica" | Pasa a ser solo una plantilla estructural: tiene `allow_failure: true`, `:latest` y no ejecuta `docker logout` |
+| La tarea 0.6 describía el pipeline v2.1 descartado | Se define la base nueva del pipeline de diagnóstico |
+
+Verificación: se comprobó con `docker manifest inspect` que existen todos los tags fijados de runtimes y herramientas (`trivy:0.75.0`, `semgrep:1.100.0`, `hadolint:v2.15.1`, `gitleaks:v8.30.1`, `golang:1.27-alpine`, `node:24-alpine`, `nginx:1.30-alpine`, `alpine:3.24`, `eclipse-temurin:21-jre-alpine`, `python:3.12-slim`, `dotnet/aspnet:10.0` y `mariadb:11.8.9-ubi9`).
+
+### 2. Estado de las tareas de la Fase 0
+
+| Tarea | Estado | Evidencia o pendiente |
+|---|---|---|
+| 0.1 Gitleaks sobre el historial | ✅ Cerrada | `gitleaks:v8.30.1 git --log-opts="--all" --redact` → `no leaks found`, exit 0 (commit `62aead6`). El `.env` real nunca fue commiteado. |
+| 0.2 Digests y `:parte1` | ✅ Cerrada | [`parte1-digests.md`](parte1-digests.md) |
+| 0.3 Tokens de Docker Hub | ✅ Cerrada | Login con `--password-stdin` probado con ambos tokens y tokens cargados en GitLab (2026-11-08) |
+| 0.4 Versiones de runtime | ✅ Cerrada | Tabla I.4 y correcciones de la sección 1 |
+| 0.5 Ramas, variables y token | ✅ Cerrada | Ver detalle abajo y la sección 8 |
+| 0.6 Pipeline de diagnóstico | ✅ Cerrada | Pipeline verde con `a8247d4`. Resultados en la sección 7 |
+| 0.7 Puerta del puerto 22 hacia AWS | ✅ Cerrada | `GATE PORT 22 = PASS`; `ADR-007` aceptado. **Falta:** borrar la EC2 de prueba (sección 4) |
+
+#### Detalle de la tarea 0.5
+
+- **Hecho:**
+  - `develop` está protegida en GitLab.
+  - `DB_USER`, `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` están cargadas con `Environment scope = staging`. Se renombraron desde `STAGING_*` para usar el mismo nombre por entorno (opción A).
+  - `GITLAB_API_TOKEN` está guardado en la máquina local, fuera del repositorio.
+  - `WEB_HTTPS_PORT=8416` cargada con scope `staging` (2026-11-08).
+- **Hallazgo:** el GitLab del LabSys **soporta Environment Scope** en variables. Se descarta el plan B de prefijos `STAGING_*`/`PROD_*`.
+- **Pendiente:**
+  - Confirmar la protección de `main` y de los tags `v*`.
+  - Confirmar la carga de `DOCKERHUB_USER`, `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`.
+  - En la Fase 4: `EC2_IP`, `SSH_PRIVATE_KEY` y las variables de base de datos con scope `production`.
+- **Regla operativa:** una variable con scope `staging` solo llega a jobs que declaran `environment: name: staging`.
+
+### 3. Pipeline de diagnóstico (`test/fase0-diagnostico`, commit `4a72d55`)
+
+Rama temporal que **no se mergea**. Toma la estructura de `gitlab-ci-ejemplo.yml` y respeta las reglas de `CLAUDE.md`: guardas fail-fast, imagen `$CI_REGISTRY/fase0-diag-$ALUMNO:$CI_COMMIT_SHORT_SHA`, sin `allow_failure`, sin `:latest`, `DOCKER_CONFIG` por job y `docker logout` en `after_script`.
+
+| Job | Tarea | Qué responde |
+|---|---|---|
+| `diag-aws-gate` | 0.7 | Prueba TCP 22 y 443 y handshake SSH (`ssh-keyscan`) hacia `EC2_TEST_IP`. Informa la IP de salida del laboratorio y termina en `GATE PORT 22 = PASS/FAIL` |
+| `diag-network` | 0.6 (1) | Matriz de conectividad saliente (Parte V.1.A.2) y TLS del registry con y sin `CA_CERTIFICATE` |
+| `diag-registry-seed` | 0.6 (2) | Push con nombre plano y sufijo `-grupo16` |
+| `diag-trivy-registry` | 0.6 (3) | Autenticación y TLS de Trivy contra `$CI_REGISTRY`; necesidad de `CA_CERTIFICATE`; descarga de las bases de datos desde ECR |
+| `diag-environment-verify` | 0.6 (4) | Soporte de `action: verify` y qué variables llegan (solo `set`/`unset`, nunca el valor) |
+| `diag-trivy-config` | 0.6 (5) | Alcance real de `trivy config` |
+| `diag-staging-vm` | 0.6 (6) | Contexto del runner SSH, puertos libres entre 8416 y 8420, recursos y `docker login` desde la VM |
+
+Interpretación de las pruebas TCP: `OPEN` significa alcanzable con servicio escuchando; `REFUSED`, alcanzable pero sin servicio; `FILTERED`, timeout (el firewall descarta el tráfico); `ERROR`, falla de DNS u otro error.
+
+Validación local previa al push: yamllint sin errores, y la clasificación de las pruebas se probó en `alpine:3.24` con los cuatro casos. Se corrigió el paquete `openssh-keyscan`, que no existe en Alpine 3.24, por `openssh-client-default`.
+
+**Condiciones para que `diag-aws-gate` reciba `EC2_TEST_IP`:**
+- Si la variable es `Protected`, hay que proteger temporalmente la rama de diagnóstico.
+- Su scope tiene que ser `*`, porque el job no declara ningún entorno.
+- Alternativa: pasarla al lanzar el pipeline desde *Build → Pipelines → Run pipeline*.
+
+### 4. Infraestructura temporal en AWS (eliminada el 2026-11-08)
+
+- Instancia EC2 de prueba, con su IP pública cargada en la variable de GitLab `EC2_TEST_IP`.
+- Security Group de prueba con reglas de entrada TCP 22 y TCP 443 desde `0.0.0.0/0`, abiertas solo para el diagnóstico.
+- Al obtener el resultado de `diag-aws-gate`: terminar la instancia, borrar el Security Group y borrar la variable `EC2_TEST_IP`.
+
+### 5. Próximos pasos (en orden)
+
+1. Leer las líneas `RESULT:` del pipeline de diagnóstico y registrarlas en `docs/ESPECIFICACION.md` (matriz V.1.A.2, `CA_CERTIFICATE`, `action: verify`, puerto libre).
+2. Según `GATE PORT 22`, actualizar [`ADR-007`](../adr/ADR-007.md): `Aceptado` con SSH directo, o consultar a la cátedra si da `FAIL`.
+3. Cargar `WEB_HTTPS_PORT` y completar los pendientes de la tarea 0.5.
+4. Probar el login con los tokens de Docker Hub para cerrar la tarea 0.3.
+5. Marcar las tareas 0.3, 0.5, 0.6 y 0.7 en `docs/PLAN.md` y la Fase 0 como `Completada`.
+6. Hacer push de `docs/fase0-resoluciones` y abrir un MR hacia `develop`.
+
+### 6. Pendientes menores (no bloquean)
+
+- `docs/MEJORAS.md` está referenciado pero no existe; el contenido equivalente está en `doc_mejoras_opc.md`, en la raíz.
+- La fecha de EOL de MariaDB 11.8 que figura ("2030") es dudosa: el LTS comunitario dura alrededor de 3 años. La URL citada no apunta a la política de soporte.
+- Python 3.12 está en fase de solo parches de seguridad; no corresponde decir "soporte activo".
+- Hay que confirmar en la Fase 1 que el `wget` de BusyBox en `nginx:1.30-alpine` soporte HTTPS y que NGINX pueda abrir el puerto 443 sin ser root.
+- `env.example` contiene contraseñas de ejemplo (`apppass`, `root_password`); nunca deben reutilizarse en GitLab.
+
+### 7. Resultados del pipeline de diagnóstico (commit `a8247d4`)
+
+#### Incidentes antes de obtener resultados
+
+1. **Pipeline rechazado por GitLab** (`jobs:diag-registry-seed:script config should be a string or a nested array of strings`). Dos líneas de `script` sin comillas contenían `": "` (`echo "RESULT: ..."`), y YAML las interpretó como un par clave–valor en lugar de texto. yamllint no lo detecta, porque es YAML válido. Corrección: bloques `- |` (commit `a8247d4`). Desde entonces, antes de cada push se valida que todas las entradas de `before_script`, `script` y `after_script` sean strings, o se usa CI Lint.
+2. **`diag-aws-gate` falló con `EC2_TEST_IP not available`**: la variable no llegaba al job (estaba `Protected` en una rama sin proteger o tenía un scope distinto de `*`). Se corrigió la configuración de la variable y se reintentó el job.
+
+#### Resultados por job
+
+| Job | Resultado |
+|---|---|
+| `diag-aws-gate` | IP de salida del laboratorio `200.10.191.20`. TCP 443 `REFUSED` (alcanzable, sin servicio), TCP 22 `OPEN`, handshake SSH OK (`ecdsa-sha2-nistp256`, `ssh-ed25519`). **`GATE PORT 22 = PASS`** |
+| `diag-network` | 17 de los 18 endpoints HTTP(S) responden (`200`, `401` o `404`); el restante es el registry, que solo responde con la CA. El registry del laboratorio usa un certificado **autofirmado** (`CN=registry-alumnos.labsis.frc.utn.edu.ar`, vence 2033-06-05): falla con las CA del sistema y responde `401` con `CA_CERTIFICATE`. `docker-alumnos01` resuelve a `172.16.9.31`; TCP 22 `OPEN`, TCP 8416 `REFUSED` |
+| `diag-registry-seed` | Push de `$CI_REGISTRY/fase0-diag-grupo16:a8247d45` OK, sin instalar la CA en el daemon |
+| `diag-trivy-registry` | Falla sin CA y funciona con `SSL_CERT_FILE` (bundle del sistema más `CA_CERTIFICATE`). Autenticación con `TRIVY_USERNAME`/`TRIVY_PASSWORD` OK. Java DB descargada desde ECR (unos 90 s) |
+| `diag-trivy-config` | `docker-compose.yml`: 0 objetivos (Trivy no lo analiza). `web/Dockerfile`: detecta `DS-0002 (HIGH)`, el control positivo esperado |
+| `diag-environment-verify` | GitLab `19.3.6`; `CI_ENVIRONMENT_ACTION=verify` (soportado). Rama sin proteger: `CA_CERTIFICATE` llega; `DB_*`, `DOCKERHUB_*` y `WEB_HTTPS_PORT` aparecen `unset`, lo esperable para variables `Protected` o todavía no cargadas |
+| `diag-staging-vm` | Usuario `deployer-dds` (`uid=1001`, grupo `docker`), `HOME` escribible, `~/devops` existe. Puertos 8416 a 8420 libres. Docker 29.0.2, Compose v2.40.3, 4 CPU, 16 GB de RAM. **Disco `/` al 100% (72 MB libres)**. `docker login` desde la VM OK, sin CA |
+
+#### Decisiones derivadas
+
+- `WEB_HTTPS_PORT=8416` (scope `staging`).
+- `scan-images` arma un bundle de CA propio del job con `CA_CERTIFICATE` y exporta `SSL_CERT_FILE`. Los jobs de Docker no instalan la CA.
+- `iac-misconfig` usa `trivy config` solo sobre los Dockerfiles; la política de Compose queda en `scripts/validate-compose-policy.sh`.
+- `ADR-007` aceptado: despliegue por SSH directo. Mejora posible: limitar el puerto 22 del Security Group de producción a `200.10.191.20/32`.
+
+#### Bloqueante abierto
+
+- **Disco lleno en `docker-alumnos01`.** El grupo no limpia recursos ajenos en la VM compartida. Hay que consultar a la cátedra antes de la Etapa A (`ESPECIFICACION.md` → *Preguntas abiertas* §1.5).
+
+#### Próximos pasos actualizados
+
+1. `[YO]` Borrar la EC2 de prueba, su Security Group y la variable `EC2_TEST_IP`.
+2. `[YO]` Consultar a la cátedra por el disco de `docker-alumnos01`.
+3. `[YO]` Confirmar la protección de `main` y de los tags `v*` y cargar las variables `DOCKERHUB_*` (tarea 0.5). `WEB_HTTPS_PORT=8416` ya está cargada.
+4. `[YO]` Probar `docker login --password-stdin` con los dos tokens de Docker Hub (tarea 0.3).
+5. Push de `docs/fase0-resoluciones` y MR hacia `develop`.
+
+## Sesión 2026-11-08 — Cierre de la Fase 0
+
+### 8. Tareas cerradas
+
+- **0.3:** `docker login --password-stdin` funciona con `DOCKERHUB_TOKEN_RW` y `DOCKERHUB_TOKEN_RO`.
+- **0.5:** `main`, `develop` y los tags `v*` están protegidos. Cargadas: `DOCKERHUB_USER`, `DOCKERHUB_TOKEN_RW`, `DOCKERHUB_TOKEN_RO` y `WEB_HTTPS_PORT=8416` (scope `staging`), además de las variables de base de datos de la sesión anterior.
+- El MR !8 (`docs/fase0-resoluciones` → `develop`) fue mergeado (`dbc17d0`).
+- **La Fase 0 queda `Completada`.**
+
+### 9. Respuesta de la cátedra sobre el disco de `docker-alumnos01`
+
+> "Ese server es el servidor donde se deployan, no los runner. Lo checkeamos, prueban deployar nomás porque ese no es el runner."
+
+Interpretación: el disco lleno no bloquea el plan, porque los docentes lo revisan. Pero la medición del 100% se tomó en el propio servidor de despliegue: el runner `ssh-docker-alumnos01` ejecuta dentro de `docker-alumnos01`, y su `hostname` coincide con ese nombre (aparece enmascarado igual en `diag-network` y en `diag-staging-vm`). Si el espacio no se libera, el `docker compose pull` de `deploy-staging` va a fallar.
+
+Medidas acordadas:
+1. Antes de la Etapa A, volver a correr `diag-staging-vm` (o `df -h` en la VM) para confirmar que hay espacio.
+2. `deploy-staging` comprueba el espacio libre antes del `pull` y falla con un mensaje claro si no alcanza.
+3. El grupo no borra imágenes ni volúmenes ajenos.
+
+### 10. Pendientes
+
+- ✅ La EC2 de prueba, su Security Group y la variable `EC2_TEST_IP` fueron eliminados (confirmado el 2026-11-08).
+- La rama `test/fase0-diagnostico` se conserva hasta la nueva medición del disco y después se borra (no se mergea).
+- Próximo paso: Fase 1, empezando por la tarea 1.1 (medición de referencia local).
+
+## Sesión 2026-11-09 — Nueva medición del disco antes de la Etapa A
+
+### 11. Disco de `docker-alumnos01`
+
+Se reejecutó el job `diag-staging-vm` del pipeline de `test/fase0-diagnostico`:
+
+| Dato | 2026-11-07 | 2026-11-09 |
+|---|---|---|
+| Tamaño de `/dev/sda1` | 48 GB | 79 GB |
+| Libre | 72 MB | 30 GB |
+| Uso | 100% | 61% |
+
+Docker `29.0.2`, Compose `v2.40.3`, 4 CPU y 16 GB de RAM sin cambios. `docker login` desde la VM sigue funcionando sin CA.
+
+Conclusión: la cátedra amplió el disco y el bloqueante queda resuelto. `deploy-staging` igual comprueba el espacio libre antes del `pull` (mínimo 2048 MB), porque la VM es compartida y se puede volver a llenar. La rama `test/fase0-diagnostico` ya no hace falta y se puede borrar.
+
+## Sesión 2026-11-09 — Primer pipeline de la Etapa A en `develop`
+
+### 12. Resultado y corrección
+
+- El pipeline del MR !16 (`build-images` y `scan-images` de `web`) terminó en verde.
+- En `develop` (commit `30aa49a`) falló `deploy-staging`. Todas las validaciones de variables pasaron, así que las variables `Protected` con alcance `staging` llegan al job. El bloque del chequeo de disco terminó con `exit 1` sin imprimir nada.
+- **Causa:** el runner ejecuta el script con `errexit` y `pipefail`. Si `df` falla sobre el directorio que informa `docker info`, la asignación `free_mb=$(df ... | awk ...)` devuelve error y el shell corta antes de llegar al fallback y al `echo`. Se reprodujo localmente con `bash -eo pipefail` y el mismo síntoma.
+- **Corrección:** cada medición queda protegida y registrada en el log (ruta informada por el daemon, error de `df` si lo hay, ruta finalmente medida). Si no se puede medir ninguna ruta, el job falla con un mensaje explícito.
+- **Hallazgo adicional:** el log muestra `Missing gitlab-runner. Artifacts downloading is disabled.` El executor SSH de `docker-alumnos01` no maneja artifacts, así que se descarta el `dotenv` como plan alternativo para pasar `WEB_HTTPS_PORT` a `verify-staging` (corregido en `docs/ESPECIFICACION.md` Parte V.1.C).
+
+
+## Sesión 2026-11-10 — Etapa A en verde en `develop`
+
+### 13. Resultado
+
+Pipeline de `develop` tras el merge del MR !17 (commit `80d7d1a`): `build-images`, `scan-images`, `deploy-staging` y `verify-staging` de `web` en verde. `verify-staging` informó `RESULT: / -> 200` contra `docker-alumnos01:8416`.
+
+### 14. Hallazgos
+
+- **Variables con alcance `staging` en `verify-staging`:** el job declara `environment: { name: staging, action: verify }` y recibe `WEB_HTTPS_PORT`. Queda cerrada la comprobación pendiente de la Parte V.1.C y no hace falta quitarle el alcance a la variable.
+- **Disco medido por `deploy-staging`:** el daemon de `docker-alumnos01` usa `userns-remap` (`DockerRootDir` = `/var/lib/docker/231072.231072`), que `deployer-dds` no puede leer, así que `df` sobre esa ruta falla. El chequeo mide entonces `$HOME`, que está en el mismo sistema de archivos `/dev/sda1`: 30194 MB libres, por encima del mínimo de 2048 MB.
+- **Runners:** los dos runners del proyecto informan el mismo *system ID* (host `cicd-alumnos`).
+
+### 15. Pendientes
+
+- Las tareas 2.2 y 3.2 siguen abiertas: sus criterios exigen los 7 servicios y los 6 endpoints (Etapa B).
+- Próximo paso: Etapa B. Antes de ampliar la matriz, escanear localmente las otras 6 imágenes con los flags del gate (`db` parte de una línea base con CVEs `CRITICAL`/`HIGH` con parche).
+
+## Sesión 2026-11-11 — Evidencia de la tarea 2.2 (Etapa B)
+
+### 16. Pipelines de referencia
+
+- Rama protegida `develop`, commit `8031485`: [pipeline 16570](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16570), con `build-images` (x7) y `scan-images` (x7) en verde.
+- Merge Request !32 (rama no protegida, commit `c69ffc0`): [pipeline 16568](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16568), con `build-images` (x7) y `scan-images` (x7) en verde.
+
+### 17. Comprobaciones del criterio de la tarea 2.2
+
+| Comprobación | Evidencia (pipeline 16570) | Resultado |
+|---|---|---|
+| Imagen candidata publicada con el esquema plano | `build-images: [web]` publica `$CI_REGISTRY/web-grupo16:8031485c` con `digest: sha256:ffe7fe86bfc28f627938da4f8ba43c09528ed71d85aebebfd38a1567044bf63e` | Cumple |
+| Reejecutar `build-images` sobre un SHA existente no cambia el digest | Retry de `build-images: [web]` (job `106890`): informa `already exists; reusing it without rebuilding`, no ejecuta `docker build` ni `docker push`, y el `docker rmi` del `after_script` muestra el mismo digest `sha256:ffe7fe86…bf63e` | Cumple |
+| Etiquetas locales eliminadas en `after_script` | En ambas corridas: `docker logout` de `$CI_REGISTRY` y de Docker Hub, `Untagged: …/web-grupo16:8031485c`, `Deleted: sha256:16a6d6d4…` y `rm -rf "$DOCKER_CONFIG"` | Cumple |
+| `scan-images` de `api-facturas` no descarga las bases por segunda vez | Job `106631`, Trivy `0.75.0` con `--image-src remote`. Paso A: descarga `trivy-db` (02:55:11Z a 02:56:37Z) y `trivy-java-db` (02:56:47Z a 02:58:43Z). Paso B (`--skip-db-update --skip-java-db-update`): empieza a las 02:58:49Z y termina a las 02:58:50Z sin ninguna línea `Downloading` | Cumple |
+| Gate de `api-facturas` | Paso B: 0 vulnerabilidades `CRITICAL`/`HIGH` en `alpine 3.24.4` y en `app/api-facturas.jar` | Cumple |
+| Artifacts descargables | `reports/: found 3 matching artifact files and directories`, subida `201 Created`; `reports/trivy-image-api-facturas.json` y `.txt` descargados desde la interfaz de GitLab | Cumple |
+
+### 18. Hallazgo: `build-images` usa pull anónimo en la rama protegida
+
+- **Síntoma:** en `develop` (pipeline 16570), `build-images: [web]` imprime `INFO: Pipeline en rama no protegida; usando pull anónimo de imágenes base`. Según `docs/ESPECIFICACION.md` (Parte V.3.A, tabla maestra de variables), en una rama protegida el job debe autenticarse en Docker Hub con `DOCKERHUB_TOKEN_RO`.
+- **Causa:** `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` están cargadas en GitLab con alcance de entorno `staging`, no `*`. `build-images` no declara `environment:`, así que GitLab no le entrega variables con alcance de entorno y el login condicional toma la rama del pull anónimo. La especificación es correcta; la desviación está en la configuración de la interfaz de GitLab.
+- **Impacto:** los jobs terminan en verde, pero las imágenes base se descargan con el cupo anónimo de Docker Hub y el camino autenticado nunca se ejecutó en CI. `promote-images` y `deploy-production` (Fase 4) necesitan estas mismas variables fuera del entorno `staging`.
+- **Corrección (`[YO]`):** cambiar a `*` el alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO`, y revisar el de `DOCKERHUB_TOKEN_RW`.
+- **Verificación pendiente:** un Retry no sirve, porque con la imagen ya publicada el job termina antes del login. Hace falta un commit nuevo en `develop`: el log de `build-images` debe mostrar dos `Login Succeeded` (registry del laboratorio y Docker Hub) y no debe mostrar el mensaje de pull anónimo.
+
+### 19. Verificación del punto 18 en `develop`
+
+- **Corrección aplicada (`[YO]`, 2026-11-11):** alcance de entorno de `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` cambiado de `staging` a `*`.
+- **Commit nuevo en `develop`:** `42efea2` (merge del MR de `fix/db-util-linux-cve`, pipeline 16601).
+- **Evidencia:** `build-images: [web]` (job `106943`) muestra dos `Login Succeeded`, el del registry del laboratorio y el de Docker Hub dentro del bloque condicional, y ya no imprime el mensaje de pull anónimo. BuildKit pide los tokens autenticados (`[auth] library/node:pull token for registry-1.docker.io`, `[auth] library/nginx:pull token for registry-1.docker.io`). El `after_script` cierra las dos sesiones y borra el tag local.
+- **Digest:** la imagen `web-grupo16:42efea26` tiene el mismo digest `sha256:ffe7fe86…bf63e` que `8031485c`, porque el contenido de `web/` no cambió.
+
+Con esto se cumple el criterio completo de la tarea 2.2.
+
+### 20. Gate de `db` en rojo sin cambios en el repositorio
+
+El pipeline del MR !33 (commit `75c6dd7`, solo documentación) falló en `scan-images: [db]` por `CVE-2026-53613` (`util-linux`), publicado en la base de Trivy después del pipeline 16570. Se corrigió en `2a4a815` (merge `42efea2`). Detalle en [`docs/evidencia/etapa-b-prescan/README.md`](etapa-b-prescan/README.md#remediación-posterior-al-cierre-db-2026-11-11).
+
+### 21. Pendientes
+
+- `trivy convert` informa `No enabled scanners found. Summary table will not be displayed`: revisar el contenido de `reports/trivy-image-<servicio>.txt`.
+- Tarea 3.2: push a `main` en verde y prueba de fallo forzado de `docker compose pull`.

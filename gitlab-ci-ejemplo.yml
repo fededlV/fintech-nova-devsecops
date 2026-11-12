@@ -1,0 +1,102 @@
+# https://docs.gitlab.com/ci/variables/predefined_variables/
+stages:
+  - build
+  - sast
+  - deploy
+
+variables:
+  ALUMNO: devops-mili
+  DOCKER_NETWORK: network-mili
+  RUNNER_TAG: runner-without-dind
+  DEPLOY_RUNNER_TAG: ssh-docker-alumnos01
+
+dockerize-web:
+  image: docker
+  stage: build
+  tags: [$RUNNER_TAG]
+  variables:
+    DOCKER_IMAGE_NAME: $CI_REGISTRY/web-$ALUMNO:$CI_COMMIT_SHORT_SHA
+    DOCKER_IMAGE_LATEST: $CI_REGISTRY/web-$ALUMNO:latest
+    PATH_APP: web
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+  script:
+    - pwd
+    - ls -al 
+    - docker build --pull -t "$DOCKER_IMAGE_NAME" -t "$DOCKER_IMAGE_LATEST" -f $PATH_APP/Dockerfile .
+    - docker push "$DOCKER_IMAGE_NAME"
+    - docker push "$DOCKER_IMAGE_LATEST"
+  rules:
+    - if: $CI_COMMIT_BRANCH
+      exists:
+        - web/Dockerfile
+      when: manual
+  allow_failure: true
+
+dockerize-db:
+  image: docker
+  stage: build
+  tags: [$RUNNER_TAG]
+  variables:
+    DOCKER_IMAGE_NAME: $CI_REGISTRY/db-$ALUMNO:$CI_COMMIT_SHORT_SHA
+    DOCKER_IMAGE_LATEST: $CI_REGISTRY/db-$ALUMNO:latest
+    PATH_APP: db
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+  script:
+    - docker build --pull -t "$DOCKER_IMAGE_NAME" -t "$DOCKER_IMAGE_LATEST" -f $PATH_APP/Dockerfile .
+    - docker push "$DOCKER_IMAGE_NAME"
+    - docker push "$DOCKER_IMAGE_LATEST"
+  rules:
+    - if: $CI_COMMIT_BRANCH
+      exists:
+        - $PATH_APP/Dockerfile
+      when: manual
+  allow_failure: true
+
+image-db-scan: #https://trivy.dev/v0.60/tutorials/integrations/gitlab-ci/#gitlab-ci-using-trivy-container
+  tags: [$RUNNER_TAG]
+  stage: sast
+  image: 
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  variables:
+    IMAGE_TO_SCAN: "$CI_REGISTRY/db-$ALUMNO:latest"
+  script:
+    - trivy --version
+    # update vulnerabilities db
+    - time trivy image --download-db-only
+    # Human-readable HTML report
+    - trivy --format json image "$IMAGE_TO_SCAN" --output gl-container-scanning-report.json
+    - ls -al
+  artifacts:
+    paths:
+      - gl-container-scanning-report.json
+    expire_in: 1 week
+  allow_failure: true
+  when: manual
+
+deploy:
+  stage: deploy
+  tags: [$DEPLOY_RUNNER_TAG]
+  variables:
+    GIT_STRATEGY: clone 
+    PATH_SERVER_USR: devops
+    # CI_DEBUG_TRACE: 'true'
+    PATH_COMPOSE: ./docker-compose.yml
+    #DOCKER_IMAGE_LATEST_WEB: $CI_REGISTRY/web-$ALUMNO:latest
+    #DOCKER_IMAGE_LATEST_API: $CI_REGISTRY/api-$ALUMNO:latest
+    NOVA_DB_PASS: ${NOVA_DB_PASS}
+  before_script:
+    - rm -rf $PATH_SERVER_USR/$CI_PROJECT_NAME/$ALUMNO/data
+  script:
+    - pwd && ls -al
+    - docker network create $DOCKER_NETWORK || true 
+    - mkdir -p $PATH_SERVER_USR/$CI_PROJECT_NAME/$ALUMNO/data
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin $CI_REGISTRY
+    - cd $PATH_SERVER_USR/$CI_PROJECT_NAME/$ALUMNO 
+    - docker compose down || true # - docker compose down && docker rmi $DOCKER_IMAGE_LATEST_API && docker rmi $DOCKER_IMAGE_LATEST_WEB || true
+    - docker compose pull && NOVA_DB_PASS=$NOVA_DB_PASS docker compose up -d
+    - docker ps
+  when: manual
+

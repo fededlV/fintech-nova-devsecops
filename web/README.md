@@ -52,7 +52,7 @@ Este directorio **no incluye Dockerfile** — es parte de la consigna del TP esc
 
 ### Build y run manual
 ```sh
-docker build -t web:test -f web/Dockerfile .
+docker build -t web:test -f web/Dockerfile web/
 docker run -p 8443:443 web:test
 # abrir https://localhost:8443 (aceptar warning de certificado autofirmado)
 ```

@@ -11,4 +11,3 @@ obj/
 .idea/
 
 Dockerfile
-Dockerfile.dockerignore

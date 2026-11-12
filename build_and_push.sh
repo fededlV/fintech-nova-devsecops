@@ -14,25 +14,25 @@ echo "=== Iniciando Build y Push para el usuario $DOCKER_USER ==="
 
 #2. Build de imágenes.
 echo "--> Construyendo imagen api-clientes..."
-docker build -t "$DOCKER_USER/api-clientes:1.0.0" api-clientes/
+docker build -t "$DOCKER_USER/api-clientes:1.0.0" -f api-clientes/Dockerfile api-clientes/
 
 echo "--> Construyendo imagen api-facturas..."
-docker build -t "$DOCKER_USER/api-facturas:1.0.0" -f api-facturas/Dockerfile . 
+docker build -t "$DOCKER_USER/api-facturas:1.0.0" -f api-facturas/Dockerfile api-facturas/
 
 echo "--> Construyendo imagen api-pagos..."
-docker build -t "$DOCKER_USER/api-pagos:1.0.0" api-pagos/
+docker build -t "$DOCKER_USER/api-pagos:1.0.0" -f api-pagos/Dockerfile api-pagos/
 
 echo "--> Construyendo imagen api-tarjetas..."
-docker build -t "$DOCKER_USER/api-tarjetas:1.0.0" -f api-tarjetas/Dockerfile .
+docker build -t "$DOCKER_USER/api-tarjetas:1.0.0" -f api-tarjetas/Dockerfile api-tarjetas/
 
 echo "--> Construyendo imagen api-transacciones..."
-docker build -t "$DOCKER_USER/api-transacciones:1.0.1" -f api-transacciones/Dockerfile .
+docker build -t "$DOCKER_USER/api-transacciones:1.0.1" -f api-transacciones/Dockerfile api-transacciones/
 
 echo "--> Construyendo imagen db..."
-docker build -t "$DOCKER_USER/db:1.0.0" -f db/Dockerfile . 
+docker build -t "$DOCKER_USER/db:1.0.0" -f db/Dockerfile db/
 
 echo "--> Construyendo imagen web..."
-docker build -t "$DOCKER_USER/web:1.0.1" -f web/Dockerfile .
+docker build -t "$DOCKER_USER/web:1.0.1" -f web/Dockerfile web/
 
 #3. Push de imágenes a Docker Hub..
 echo "--> Subiendo api-clientes a Docker Hub..."

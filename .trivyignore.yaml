@@ -1,0 +1,19 @@
+# Temporary exceptions for the scan-images and sca-dependencies gates
+# (docs/ESPECIFICACION.md Part IV.1, row 4).
+#
+# Only CRITICAL/HIGH CVEs WITH a fix may be listed here, and only when the fix
+# needs a major incompatible change or the finding is a proven false positive.
+# Unfixed CVEs never go here: --ignore-unfixed already filters them in the gate.
+#
+# Every entry needs:
+#   id:         CVE or GHSA identifier
+#   statement:  technical justification and compensating controls
+#   expired_at: short expiry date (YYYY-MM-DD); Trivy blocks again after it
+#
+# Example:
+#   vulnerabilities:
+#     - id: CVE-0000-00000
+#       statement: Fix requires a major upgrade; tracked in ERRORES.md E-NN.
+#       expired_at: 2026-12-01
+
+vulnerabilities: []
