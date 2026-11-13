@@ -269,6 +269,37 @@ sca-dependencies:
     paths:
       - reports/trivy-sca.json
 
+# Misconfigurations of the 7 Dockerfiles against the Trivy (AVD/CIS) checks
+# (Part IV.1, row 6): full report first, then the gate on CRITICAL/HIGH, such
+# as DS-0002 (container runs as root). The Compose half of row 6 runs in
+# lint-yaml (validate-compose-policy.sh), because trivy config does not scan
+# docker-compose.yml. Only the dockerfile scanner runs, so no other file in the
+# repository is read as IaC. Current baseline: DS-0026 (LOW, no HEALTHCHECK
+# instruction; the healthchecks live in docker-compose.yml) on every service.
+iac-misconfig:
+  stage: static
+  image:
+    name: aquasec/trivy:$TRIVY_IMAGE_TAG
+    entrypoint: [""]
+  tags:
+    - runner-without-dind
+  needs: []
+  script:
+    - trivy --version
+    - mkdir -p reports
+    - |
+      trivy config --misconfig-scanners dockerfile \
+        --exit-code 0 --format json --output reports/trivy-iac.json .
+    - |
+      trivy config --misconfig-scanners dockerfile \
+        --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml \
+        --exit-code 1 .
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/trivy-iac.json
+
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
   stage: build
@@ -282,6 +313,7 @@ build-images:
     - secret-detection
     - sast-semgrep
     - sca-dependencies
+    - iac-misconfig
   parallel:
     matrix:
       - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]

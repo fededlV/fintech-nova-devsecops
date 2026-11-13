@@ -1,5 +1,6 @@
-# Temporary exceptions for the scan-images and sca-dependencies gates
-# (docs/ESPECIFICACION.md Part IV.1, row 4).
+# Temporary exceptions for the scan-images, sca-dependencies and iac-misconfig
+# gates (docs/ESPECIFICACION.md Part IV.1, rows 4 to 6). Dockerfile checks
+# (DS-NNNN) go under a `misconfigurations:` key with the same fields.
 #
 # Only CRITICAL/HIGH CVEs WITH a fix may be listed here, and only when the fix
 # needs a major incompatible change or the finding is a proven false positive.
