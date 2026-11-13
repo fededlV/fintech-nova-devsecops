@@ -279,3 +279,30 @@ El pipeline del MR !33 (commit `75c6dd7`, solo documentación) falló en `scan-i
 - **Acción:** no se borra ni se modifica, porque no es un archivo del grupo. Se informa a la cátedra (`[YO]`).
 
 Con esto se cumple el criterio de la tarea 3.2. El archivo preexistente del punto 25 queda registrado como hallazgo ajeno al pipeline del grupo.
+
+## Sesión 2026-11-13 — Evidencia de la tarea 2.3 (Etapa C, 7 controles estáticos)
+
+### 26. Pipeline de referencia en `develop`
+
+- **Commit:** `c1ef7ed` (merge del MR !48), pipeline **16705**, en verde.
+- **Gates:** `lint-yaml` (!40), `lint-dockerfiles` (!41), `lint-code` (!42), `secret-detection` (!43), `sast-semgrep` (!45), `sca-dependencies` con su job previo `resolve-maven-deps` (!47) e `iac-misconfig` (!48). Todos en el stage `static`, con `needs: []` (salvo `sca-dependencies`, que espera a `resolve-maven-deps` por `E-03`), sin `allow_failure`, y listados en los `needs:` de `build-images`.
+
+### 27. Reports del pipeline 16705
+
+Se descargaron los 4 artifacts y se revisó su contenido:
+
+| Report | Resultado |
+|---|---|
+| `reports/gitleaks.json` | `[]`: 0 leaks. |
+| `reports/semgrep-sast.json` | Semgrep `1.100.0`: 0 `ERROR`, 18 `WARNING`, 1 `INFO`; 2 errores de parseo parcial en scripts bash, que no bloquean. |
+| `reports/trivy-sca.json` | 5 objetivos: `api-clientes/requirements.txt` (5 paquetes), `api-facturas/pom.xml` (74), `api-pagos/package-lock.json` (80), `api-tarjetas/packages.lock.json` (1) y `api-transacciones/go.mod` (3). Sin `CRITICAL` ni `HIGH`; quedan 2 `MEDIUM` y 1 `LOW`. `web` no aparece porque solo tiene `devDependencies`. |
+| `reports/trivy-iac.json` | Los 7 Dockerfiles con 26 checks aprobados y 1 fallido: `DS-0026` (`LOW`, sin instrucción `HEALTHCHECK`; los healthchecks están en `docker-compose.yml`). |
+
+Los 74 paquetes de `pom.xml` son la misma cifra que da el modo online. Sin el repositorio local de `resolve-maven-deps` serían 4, así que Trivy resolvió las dependencias desde los POM del artifact y, con `--offline-scan`, no consultó Maven Central (sin `429`, `E-03`).
+
+### 28. Control en rojo
+
+- **Cambio:** rama descartable `test/tarea-2.3-red-control` (`c222f6e`) que baja `Werkzeug` a `2.3.7` en `api-clientes/requirements.txt` (CVE-2024-34069, `HIGH`, corregido en `3.0.3`).
+- **Resultado (pipeline 16709, MR descartable):** `sca-dependencies` en rojo y `build-images` en `skipped`: ninguna imagen se construyó desde ese commit. El MR se cierra sin mergear.
+
+Con esto se cumple el criterio de la tarea 2.3.
