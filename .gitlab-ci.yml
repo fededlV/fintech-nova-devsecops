@@ -186,6 +186,8 @@ secret-detection:
 # one is the gate and fails only on ERROR, the high-confidence rules (command
 # and SQL injection, SSRF, path traversal). p/default already includes the
 # language rules of the stack, so no extra per-language packs are needed.
+# The target `.` is mandatory: the image sets SEMGREP_IN_DOCKER=1, and with no
+# target Semgrep scans /src, which is empty here, and exits 2 with no message.
 sast-semgrep:
   stage: static
   image:
@@ -196,33 +198,20 @@ sast-semgrep:
   needs: []
   script:
     - semgrep --version
-    # Rules are passed as --config flags, never through SEMGREP_RULES: a
-    # SEMGREP_* variable defined outside this file would override the job
-    # variable. Only the names are printed, never the values.
-    - env | cut -d= -f1 | grep '^SEMGREP_' || echo "no SEMGREP_* variables in the environment"
     - mkdir -p reports
-    # In --json mode Semgrep can exit without printing the cause, so the
-    # verbose log is kept as an artifact and its tail is shown on failure.
-    - |
-      rc=0
-      semgrep scan --config p/default --config p/owasp-top-ten \
-        --metrics=off --disable-version-check --verbose \
-        --json --output reports/semgrep-sast.json 2> reports/semgrep.log || rc=$?
-      if [ "$rc" -ne 0 ]; then
-        echo "ERROR: semgrep report scan exited with code $rc; last lines of reports/semgrep.log:"
-        tail -n 60 reports/semgrep.log
-        exit "$rc"
-      fi
     - >-
       semgrep scan --config p/default --config p/owasp-top-ten
       --metrics=off --disable-version-check
-      --severity ERROR --error
+      --json --output reports/semgrep-sast.json .
+    - >-
+      semgrep scan --config p/default --config p/owasp-top-ten
+      --metrics=off --disable-version-check
+      --severity ERROR --error .
   artifacts:
     when: always
     expire_in: 30 days
     paths:
       - reports/semgrep-sast.json
-      - reports/semgrep.log
 
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
