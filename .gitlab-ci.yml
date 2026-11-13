@@ -228,11 +228,28 @@ build-images:
         echo "INFO: Pipeline en rama no protegida; usando pull anónimo de imágenes base"
       fi
     # The date only invalidates the cached OS-upgrade layer; it is not a secret.
-    - >-
-      docker build --pull
-      --build-arg "SECURITY_PATCH_DATE=$(date -u +%Y-%m-%d)"
-      -t "$IMAGE" -f "$SERVICE/Dockerfile" "$SERVICE/"
-    - docker push "$IMAGE"
+    # The daemon is shared with other groups, and their cleanups can delete our
+    # freshly built tag before the push. Only that error (Docker reports it as
+    # "does not exist locally" or "tag does not exist") triggers a rebuild of
+    # the same commit (from the layer cache), at most 3 attempts in total; any
+    # other push error stops the job.
+    - |
+      attempt=1
+      while :; do
+        docker build --pull \
+          --build-arg "SECURITY_PATCH_DATE=$(date -u +%Y-%m-%d)" \
+          -t "$IMAGE" -f "$SERVICE/Dockerfile" "$SERVICE/"
+        push_rc=0
+        push_out=$(docker push "$IMAGE" 2>&1) || push_rc=$?
+        printf '%s\n' "$push_out"
+        [ "$push_rc" -eq 0 ] && break
+        if ! printf '%s' "$push_out" | grep -qE 'does not exist locally|tag does not exist' || [ "$attempt" -ge 3 ]; then
+          echo "ERROR: push of $IMAGE failed on attempt $attempt of 3."
+          exit 1
+        fi
+        attempt=$((attempt + 1))
+        echo "WARNING: $IMAGE was removed from the shared daemon before the push; rebuilding (attempt $attempt of 3)."
+      done
   after_script:
     # Shared daemon: remove only our own tag.
     - docker logout "$CI_REGISTRY" || true
