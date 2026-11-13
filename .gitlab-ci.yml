@@ -199,15 +199,15 @@ sast-semgrep:
   script:
     - semgrep --version
     - mkdir -p reports
-    # Semgrep can exit without a message (for example when the kernel kills
-    # semgrep-core), so print the exit code and the memory limit on failure.
+    # In --json mode Semgrep can exit without printing the cause, so the
+    # verbose log is kept as an artifact and its tail is shown on failure.
     - |
       rc=0
-      semgrep scan --metrics=off --disable-version-check \
-        --json --output reports/semgrep-sast.json || rc=$?
+      semgrep scan --metrics=off --disable-version-check --verbose \
+        --json --output reports/semgrep-sast.json 2> reports/semgrep.log || rc=$?
       if [ "$rc" -ne 0 ]; then
-        echo "ERROR: semgrep report scan exited with code $rc"
-        echo "memory limit: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo unknown)"
+        echo "ERROR: semgrep report scan exited with code $rc; last lines of reports/semgrep.log:"
+        tail -n 60 reports/semgrep.log
         exit "$rc"
       fi
     - >-
@@ -218,6 +218,7 @@ sast-semgrep:
     expire_in: 30 days
     paths:
       - reports/semgrep-sast.json
+      - reports/semgrep.log
 
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
