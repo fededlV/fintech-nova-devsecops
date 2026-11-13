@@ -194,16 +194,19 @@ sast-semgrep:
   tags:
     - runner-without-dind
   needs: []
-  variables:
-    SEMGREP_RULES: p/default p/owasp-top-ten
   script:
     - semgrep --version
+    # Rules are passed as --config flags, never through SEMGREP_RULES: a
+    # SEMGREP_* variable defined outside this file would override the job
+    # variable. Only the names are printed, never the values.
+    - env | cut -d= -f1 | grep '^SEMGREP_' || echo "no SEMGREP_* variables in the environment"
     - mkdir -p reports
     # In --json mode Semgrep can exit without printing the cause, so the
     # verbose log is kept as an artifact and its tail is shown on failure.
     - |
       rc=0
-      semgrep scan --metrics=off --disable-version-check --verbose \
+      semgrep scan --config p/default --config p/owasp-top-ten \
+        --metrics=off --disable-version-check --verbose \
         --json --output reports/semgrep-sast.json 2> reports/semgrep.log || rc=$?
       if [ "$rc" -ne 0 ]; then
         echo "ERROR: semgrep report scan exited with code $rc; last lines of reports/semgrep.log:"
@@ -211,7 +214,8 @@ sast-semgrep:
         exit "$rc"
       fi
     - >-
-      semgrep scan --metrics=off --disable-version-check
+      semgrep scan --config p/default --config p/owasp-top-ten
+      --metrics=off --disable-version-check
       --severity ERROR --error
   artifacts:
     when: always
