@@ -199,9 +199,17 @@ sast-semgrep:
   script:
     - semgrep --version
     - mkdir -p reports
-    - >-
-      semgrep scan --metrics=off --disable-version-check
-      --json --output reports/semgrep-sast.json
+    # Semgrep can exit without a message (for example when the kernel kills
+    # semgrep-core), so print the exit code and the memory limit on failure.
+    - |
+      rc=0
+      semgrep scan --metrics=off --disable-version-check \
+        --json --output reports/semgrep-sast.json || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        echo "ERROR: semgrep report scan exited with code $rc"
+        echo "memory limit: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo unknown)"
+        exit "$rc"
+      fi
     - >-
       semgrep scan --metrics=off --disable-version-check
       --severity ERROR --error
