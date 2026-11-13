@@ -4,7 +4,8 @@
 #   build-images -> scan-images -> deploy-staging -> verify-staging
 # Stage C adds the static gates before build-images, one at a time: each gate
 # declares `needs: []` and is listed in the `needs:` of build-images, so no
-# image is built from a commit that a gate rejects. Stage D adds Docker Hub and
+# image is built from a commit that a gate rejects. Stage D adds Docker Hub
+# (promote-images, only on main and v* tags, after verify-staging) and
 # production.
 #
 # Rules from CLAUDE.md: fail-fast guards, flat image names with group suffix,
@@ -24,6 +25,7 @@ stages:
   - scan
   - deploy
   - verify
+  - promote
 
 default:
   timeout: 30 minutes
@@ -554,3 +556,90 @@ verify-staging:
           --retry 10 --retry-delay 6 --retry-all-errors --max-time 10 \
           --write-out "RESULT: $path -> %{http_code}\n" "$base$path"
       done
+
+# Stage D: copies the candidate that passed staging to the release registry
+# (Part V.2.C). Only main and v* tags reach this job; the Docker Hub token is
+# protected, so it never reaches other refs. Publishes :<sha>, plus :<tag> in
+# v* pipelines, and never :latest (C-24, C-36). One SHA maps to one image
+# (E-06): an existing :<sha> is never pushed again, and :<tag> is added
+# server side from the :<sha> digest, so the digest stays the same.
+promote-images:
+  stage: promote
+  image: docker:29-cli
+  tags:
+    - runner-without-dind
+  needs:
+    - verify-staging
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_TAG =~ /^v/
+  parallel:
+    matrix:
+      - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
+  variables:
+    DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID
+    RELEASE_BASE: docker.io/fededlv
+    GIT_STRATEGY: none
+  before_script:
+    - *registry-guards
+    - ': "${DOCKERHUB_USER:?DOCKERHUB_USER no definido}"'
+    - ': "${DOCKERHUB_TOKEN_RW:?DOCKERHUB_TOKEN_RW no definido}"'
+  script:
+    - CANDIDATE="$CI_REGISTRY/${SERVICE}-${ALUMNO}:$CI_COMMIT_SHORT_SHA"
+    - RELEASE="$RELEASE_BASE/$SERVICE"
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - printf '%s' "$DOCKERHUB_TOKEN_RW" | docker login -u "$DOCKERHUB_USER" --password-stdin
+    # Docker Hub is checked with the registry API (buildx imagetools), not the
+    # daemon. Only "not found" means "publish it"; any other error (network,
+    # auth, rate limit) stops the job.
+    - |
+      if hub_out=$(docker buildx imagetools inspect "$RELEASE:$CI_COMMIT_SHORT_SHA" --format '{{.Manifest.Digest}}' 2>&1); then
+        echo "INFO: $RELEASE:$CI_COMMIT_SHORT_SHA already exists ($hub_out); it is not pushed again."
+      elif printf '%s' "$hub_out" | grep -q ': not found'; then
+        # Shared daemon: other groups' cleanups can delete our tags before the
+        # push. Only that error triggers a new pull and tag, at most 3 attempts.
+        attempt=1
+        while :; do
+          docker pull "$CANDIDATE"
+          docker tag "$CANDIDATE" "$RELEASE:$CI_COMMIT_SHORT_SHA"
+          push_rc=0
+          push_out=$(docker push "$RELEASE:$CI_COMMIT_SHORT_SHA" 2>&1) || push_rc=$?
+          printf '%s\n' "$push_out"
+          [ "$push_rc" -eq 0 ] && break
+          if ! printf '%s' "$push_out" | grep -qE 'does not exist locally|tag does not exist|No such image' || [ "$attempt" -ge 3 ]; then
+            echo "ERROR: push of $RELEASE:$CI_COMMIT_SHORT_SHA failed on attempt $attempt of 3."
+            exit 1
+          fi
+          attempt=$((attempt + 1))
+          echo "WARNING: the local tag was removed from the shared daemon before the push; retrying (attempt $attempt of 3)."
+        done
+      else
+        echo "ERROR: could not check whether $RELEASE:$CI_COMMIT_SHORT_SHA exists:"
+        printf '%s\n' "$hub_out"
+        exit 1
+      fi
+    - DIGEST=$(docker buildx imagetools inspect "$RELEASE:$CI_COMMIT_SHORT_SHA" --format '{{.Manifest.Digest}}')
+    - echo "RESULT $RELEASE:$CI_COMMIT_SHORT_SHA -> $DIGEST"
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        # --prefer-index=false copies the manifest as is; the default wraps it
+        # in a new index, which would give the tag a different digest.
+        docker buildx imagetools create --prefer-index=false --tag "$RELEASE:$CI_COMMIT_TAG" "$RELEASE@$DIGEST"
+        tag_digest=$(docker buildx imagetools inspect "$RELEASE:$CI_COMMIT_TAG" --format '{{.Manifest.Digest}}')
+        if [ "$tag_digest" != "$DIGEST" ]; then
+          echo "ERROR: $RELEASE:$CI_COMMIT_TAG points to $tag_digest, expected $DIGEST."
+          exit 1
+        fi
+        echo "RESULT $RELEASE:$CI_COMMIT_TAG -> $tag_digest"
+      fi
+    - docker logout "$CI_REGISTRY"
+    - docker logout
+  after_script:
+    # Runs even if script failed. Shared daemon: remove only our own tags.
+    - docker logout "$CI_REGISTRY" || true
+    - docker logout || true
+    - docker rmi "$CI_REGISTRY/${SERVICE}-${ALUMNO}:$CI_COMMIT_SHORT_SHA" || true
+    - docker rmi "$RELEASE_BASE/$SERVICE:$CI_COMMIT_SHORT_SHA" || true
+    - rm -rf "$DOCKER_CONFIG"
