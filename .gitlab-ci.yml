@@ -213,6 +213,62 @@ sast-semgrep:
     paths:
       - reports/semgrep-sast.json
 
+# Maven local repository for sca-dependencies (E-03). Trivy resolves the
+# transitive dependencies of pom.xml from POM files only, so the jars are
+# deleted and the artifact keeps just the POMs (~9 MB instead of ~75 MB).
+resolve-maven-deps:
+  stage: static
+  image: maven:3.9-eclipse-temurin-21
+  tags:
+    - runner-without-dind
+  needs: []
+  script:
+    - cd api-facturas
+    - mvn -B --no-transfer-progress -Dmaven.repo.local="$CI_PROJECT_DIR/.m2/repository" dependency:resolve
+    - find "$CI_PROJECT_DIR/.m2/repository" -name '*.jar' -delete
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - .m2/repository/
+
+# Dependency manifests of the 6 application services (Part IV.1, row 5): the
+# same policy as scan-images, full report first and then the gate on fixed
+# CRITICAL/HIGH. Trivy reads ~/.m2/repository, so it points to the POMs from
+# resolve-maven-deps; --offline-scan keeps Trivy from querying Maven Central
+# (429, E-03), which also makes a missing POM visible as missing packages in
+# the report instead of a remote lookup. web only has devDependencies (the
+# Vite build output is static), so Trivy reports no packages for it.
+sca-dependencies:
+  stage: static
+  image:
+    name: aquasec/trivy:$TRIVY_IMAGE_TAG
+    entrypoint: [""]
+  tags:
+    - runner-without-dind
+  needs:
+    - job: resolve-maven-deps
+      artifacts: true
+  variables:
+    TRIVY_CACHE_DIR: /tmp/trivy-cache
+    TRIVY_NO_PROGRESS: "true"
+  script:
+    - trivy --version
+    - mkdir -p reports
+    - ln -sfn "$CI_PROJECT_DIR/.m2" "$HOME/.m2"
+    - |
+      trivy fs --db-repository public.ecr.aws/aquasecurity/trivy-db \
+        --scanners vuln --skip-dirs .m2 --offline-scan --list-all-pkgs \
+        --exit-code 0 --format json --output reports/trivy-sca.json .
+    - |
+      trivy fs --skip-db-update --scanners vuln --skip-dirs .m2 --offline-scan \
+        --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml \
+        --exit-code 1 .
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/trivy-sca.json
+
 # One SHA maps to one image (E-06): reuse it if it exists, never rebuild it.
 build-images:
   stage: build
@@ -225,6 +281,7 @@ build-images:
     - lint-code
     - secret-detection
     - sast-semgrep
+    - sca-dependencies
   parallel:
     matrix:
       - SERVICE: [web, db, api-clientes, api-pagos, api-facturas, api-transacciones, api-tarjetas]
