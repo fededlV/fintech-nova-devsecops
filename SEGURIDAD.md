@@ -54,7 +54,21 @@ Una credencial real nunca se agrega a `.gitleaksignore`: se revoca, se rota y se
 
 ### 5.1. Excepciones Temporales con Vencimiento (`.trivyignore.yaml`)
 
-`[COMPLETAR EN FASE 2]`
+Los gates `scan-images`, `sca-dependencies` e `iac-misconfig` leen `.trivyignore.yaml`. Una vulnerabilidad `CRITICAL` o `HIGH` con parche solo puede exceptuarse por uno de estos motivos:
+
+1. **Cambio mayor incompatible:** aplicar el parche exige una migración mayor que no entra en el corto plazo.
+2. **Falso positivo demostrado.**
+3. **Parche publicado upstream pero ausente del repositorio de la base, con componente ausente** *(agregado el 2026-11-13)*: el arreglo existe en la distribución de origen (por ejemplo, RHEL) pero todavía no en los repositorios de los que actualiza la imagen (por ejemplo, UBI), de modo que la actualización diaria del SO no lo puede instalar, **y** el componente vulnerable no está instalado en la imagen. La entrada se ata al paquete exacto con `purls` (si la versión del paquete cambia, la excepción deja de aplicar) y vence en dos semanas como máximo.
+
+Toda entrada lleva `id`, `statement` y `expired_at`. Al vencer, Trivy vuelve a bloquear. Las vulnerabilidades sin parche no van en este archivo: `--ignore-unfixed` ya las filtra en el gate.
+
+**Excepciones vigentes:**
+
+| Imagen | Paquete | CVE | Motivo | Vence |
+|---|---|---|---|---|
+| `db` (`mariadb:11.8.9-ubi9`) | `krb5-libs 1.21.1-10.el9_8.1` | 14 `HIGH`: CVE-2026-71199, CVE-2026-71200, CVE-2026-107364, CVE-2026-112315 a CVE-2026-112323, CVE-2026-118380, CVE-2026-119079 | 3 | `2026-11-27` |
+
+Detalle de `krb5-libs` (pipeline 16761, job `scan-images [db]`, 2026-11-13): el arreglo es `1.21.1-10.el9_9.2` de RHEL, pero `ubi-9-baseos-rpms` solo ofrece `el9_8.1`, y un build sin caché con `--pull` y `microdnf upgrade` no encuentra nada que actualizar. Los 14 CVE afectan al KDC y a `kadmind` (DoS y alteración de solicitudes de administración). Ni `krb5-server` ni `krb5-workstation` están instalados: solo está la librería cliente, y MariaDB no corre ningún servicio Kerberos. Verificado en local: el gate pasa con la excepción y vuelve a bloquear si el `purl` no coincide o si la fecha está vencida. Si al vencer la excepción UBI sigue sin publicar el paquete, se vuelve a evaluar con una nueva fecha y nueva evidencia.
 
 `[COMPLETAR EN FASE 5]`
 
