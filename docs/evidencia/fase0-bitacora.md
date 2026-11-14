@@ -358,3 +358,28 @@ Digests leídos de la API pública de Docker Hub (primeros 12 caracteres) a las 
 - **Para el informe:** documentar este riesgo y su mitigación actual en la sección de seguridad del pipeline.
 
 Con esto se cumple el criterio de la tarea 4.1.
+
+## Sesión 2026-11-14 — Tarea 4.2 (`scripts/actualizar-variables-sesion.sh`)
+
+### 34. Script y ejecución real
+
+- **Script:** [`scripts/actualizar-variables-sesion.sh`](../../scripts/actualizar-variables-sesion.sh), commit `2307c76`, mergeado en `develop` en `d15bb07` (MR !55). Uso: `./scripts/actualizar-variables-sesion.sh <NUEVA_EC2_IP> <RUTA_VOCKEY_PEM>` con `GITLAB_API_TOKEN` exportada en la terminal (nunca en el repositorio).
+- **Comportamiento:** `PUT /projects/24777/variables/:key` con `filter[environment_scope]=production`; si GitLab responde `404`, crea la variable con `POST`. Ambas variables quedan `Protected` y sin `Masked`; `SSH_PRIVATE_KEY` con `variable_type=file`. Al final relee `EC2_IP` y falla si no coincide con la IP recibida. El token se envía desde un archivo de cabecera temporal (no aparece en la línea de comandos) y la salida no muestra ni el token ni la clave. La API está bajo `https://labsys.frc.utn.edu.ar/gitlab/api/v4` (GitLab del LabSys publicado en `/gitlab`).
+- **Prueba automatizada:** [`scripts/tests/actualizar-variables-sesion.test.sh`](../../scripts/tests/actualizar-variables-sesion.test.sh), 26 comprobaciones contra un mock local de la API: validación de argumentos y token (exit 2, sin requests), actualización (`200`), creación ante `404` (`201`), contenido exacto de la clave, alcance `staging` intacto, `401` (exit 1), relectura distinta (exit 1) y GitLab inaccesible (exit 1).
+- **Ejecución real (2026-11-14, sesión del Sandbox con IP `23.22.182.103`):**
+
+  ```text
+  EC2_IP (production): HTTP 201 Created
+  SSH_PRIVATE_KEY (production): HTTP 201 Created
+  Verificado: EC2_IP (production) = 23.22.182.103
+  ```
+
+  Las dos variables no existían todavía con alcance `production`, por lo que se ejercitó el camino de creación (`POST`). En las sesiones siguientes se actualizan con `PUT` (`HTTP 200 OK`).
+
+### 35. Falso positivo de `secret-detection` en el MR !55
+
+- **Síntoma:** el primer pipeline del MR (commit `c63194f`) falló en `secret-detection`: regla `private-key` en `scripts/tests/actualizar-variables-sesion.test.sh`, línea 24.
+- **Causa:** el test escribía una clave PEM falsa con el encabezado y el cierre literales (`-----BEGIN RSA PRIVATE KEY-----`). Gitleaks detecta la forma del bloque, no si la clave es real.
+- **Corrección:** el encabezado se arma en tiempo de ejecución con `printf`, de modo que el código fuente nunca contiene el bloque completo. Como el job ejecuta `gitleaks git --log-opts=HEAD` (revisa todo el historial alcanzable), un commit correctivo encima no alcanzaba: se reescribió el commit (`c63194f` → `2307c76`) y se hizo force-push de la rama del MR, sin mergear. Verificado antes del push con gitleaks `v8.30.1` sobre un clon de una sola rama: `no leaks found`.
+
+Con esto se cumple el criterio de la tarea 4.2.
