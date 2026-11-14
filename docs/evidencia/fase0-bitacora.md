@@ -306,3 +306,55 @@ Los 74 paquetes de `pom.xml` son la misma cifra que da el modo online. Sin el re
 - **Resultado (pipeline 16709, MR descartable):** `sca-dependencies` en rojo y `build-images` en `skipped`: ninguna imagen se construyó desde ese commit. El MR se cierra sin mergear.
 
 Con esto se cumple el criterio de la tarea 2.3.
+
+## Sesión 2026-11-14 — Evidencia de la tarea 4.1 (`promote-images` y tags `v*`)
+
+### 29. Pipeline del tag `v1.0.0`
+
+- **Tag:** `v1.0.0` (anotado) sobre `5f4493b`, el merge de `develop` en `main` (MR !53), cuyo pipeline de `main` ya había construido y promovido las imágenes `:5f4493b0`. `CI_COMMIT_SHORT_SHA` tiene 8 caracteres en LabSys, así que los tags de imagen usan `5f4493b0`, no los 7 caracteres que muestra `git`.
+- **Resultado:** [pipeline 16777](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16777) en verde (36 jobs). En `build-images: [web]` (job `110111`): `…/web-grupo16:5f4493b0 already exists; reusing it without rebuilding.`
+
+### 30. Comprobaciones del criterio de la tarea 4.1
+
+Digests leídos de la API pública de Docker Hub (primeros 12 caracteres) a las 12:18 UTC, antes de que `promote-images` publicara `:v1.0.0`, y otra vez al terminar el pipeline 16777:
+
+| Servicio | `:5f4493b0` antes | `:5f4493b0` después | `:v1.0.0` |
+|---|---|---|---|
+| `web` | `cb353c8f8276` | `cb353c8f8276` | `cb353c8f8276` |
+| `db` | `9be44c237df1` | `9be44c237df1` | `9be44c237df1` |
+| `api-clientes` | `24d4bc6e5ff7` | `24d4bc6e5ff7` | `24d4bc6e5ff7` |
+| `api-pagos` | `5769f5399f4f` | `5769f5399f4f` | `5769f5399f4f` |
+| `api-facturas` | `a807479adb08` | `a807479adb08` | `a807479adb08` |
+| `api-transacciones` | `ebc6a8a7512b` | `ebc6a8a7512b` | `ebc6a8a7512b` |
+| `api-tarjetas` | `b498fee335a4` | `b498fee335a4` | `b498fee335a4` |
+
+| Comprobación | Evidencia | Resultado |
+|---|---|---|
+| `promote-images` (x7) en verde en `main` tras `verify-staging` | [Pipeline 16770](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16770) de `main` sobre `5f4493b` (merge del MR !53) | Cumple |
+| Las 7 imágenes existen como `docker.io/fededlv/<servicio>:$CI_COMMIT_SHORT_SHA` y `:$CI_COMMIT_TAG` | Tabla anterior | Cumple |
+| No se publicó `:latest` | Ningún repositorio de los 7 tiene el tag `latest` | Cumple |
+| `:parte1` intacto | Mismos digests que en [`parte1-digests.md`](parte1-digests.md) | Cumple |
+| El digest de `:<sha>` no cambia con el pipeline del tag | Tabla anterior: antes = después = `:v1.0.0` | Cumple |
+| Un tag sobre un commit sin imagen candidata hace fallar `build-images` | Punto 32 | Cumple |
+
+### 31. Primer intento de la prueba negativa (inválido)
+
+- **Tag:** `v0.0.0-no-candidate` sobre `cae41ea`, el merge de `develop` en la rama `feat/tarea-4.1-promote-images`. Se eligió suponiendo que ese commit nunca se había construido.
+- **Resultado:** [pipeline 16781](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16781) en verde. `build-images` informó `…/web-grupo16:cae41ea9 already exists; reusing it without rebuilding.`
+- **Causa:** `build-images` y `scan-images` no tienen `rules`, así que corren también en los pipelines de MR. Solo `deploy-staging`, `verify-staging` (`.staging-rules`) y `promote-images` excluyen `merge_request_event`. El pipeline 16766 del MR !51 ya había construido las 7 imágenes candidatas de `cae41ea`.
+- **Efectos colaterales:** el pipeline 16781 volvió a desplegar staging con `cae41ea` y publicó `:cae41ea9` y `:v0.0.0-no-candidate` en los 7 repositorios de Docker Hub. No hubo daño: `cae41ea` y `5f4493b` tienen el mismo árbol de Git (`3ff2bbd`), y esos tags apuntan a los mismos digests que `:v1.0.0`.
+- **Pendiente (`[YO]`):** borrar los tags de Git `v0.0.0-no-candidate` y `v0.0.0-no-candidate-2` (están protegidos, así que se borran desde Code → Tags) y, si se decide, los tags `:cae41ea9` y `:v0.0.0-no-candidate` de Docker Hub.
+
+### 32. Prueba negativa válida
+
+- **Método:** commit vacío `4d6311a` creado en `HEAD` desacoplado sobre `5f4493b`, sin rama, y publicado solo a través del tag `v0.0.0-no-candidate-2`. Ningún pipeline de rama ni de MR lo construyó.
+- **Resultado:** [pipeline 16787](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16787) en rojo, como se esperaba. Los 7 `build-images` fallan; en `web` (job `110260`): `ERROR: …/web-grupo16:4d6311ab does not exist. A v* tag must point to a commit already built by a branch pipeline.` `deploy-staging`, `verify-staging` y los 7 `promote-images` quedan en `skipped`, y Docker Hub no tiene ningún tag `:v0.0.0-no-candidate-2`.
+
+### 33. Hallazgo: un tag `v*` puede promover un commit de un MR sin mergear
+
+- **Situación:** la condición de `build-images` para un tag `v*` es que exista la imagen candidata `$CI_REGISTRY/<servicio>-grupo16:<sha>`. Como los pipelines de MR también construyen candidatas (punto 31), basta con que un commit haya pasado por un MR, aunque nunca se haya mergeado ni aprobado. Un tag `v*` sobre ese commit lo despliega en staging y lo publica en Docker Hub como release; con la Fase 4, también dispararía `deploy-production`.
+- **Lo que hoy lo mitiga:** los tags `v*` están protegidos (tarea 0.5), así que solo los integrantes con permiso pueden crearlos. Además, el commit sí pasó por los controles estáticos y por `scan-images` en el pipeline del MR. Lo que no está garantizado es que el commit esté en `main`.
+- **Mejora posible (no implementada, decisión del equipo):** en los pipelines de tag, comprobar antes de promover que el commit es ancestro de `main` (por ejemplo, `git merge-base --is-ancestor "$CI_COMMIT_SHA" origin/main` después de un `git fetch origin main`) y fallar si no lo es.
+- **Para el informe:** documentar este riesgo y su mitigación actual en la sección de seguridad del pipeline.
+
+Con esto se cumple el criterio de la tarea 4.1.
