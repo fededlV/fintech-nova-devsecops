@@ -1,0 +1,10 @@
+# Audited false positives for the secret-detection gate
+# (docs/ESPECIFICACION.md Part IV.1, row 1).
+#
+# One Gitleaks fingerprint per line, exactly as printed in the report:
+#   <commit>:<file>:<rule-id>:<line>
+#
+# Add an entry only after auditing the finding and recording the justification
+# in SEGURIDAD.md. A real credential is never ignored here: it is revoked and
+# rotated, because it stays in the Git history even after it is deleted.
+f1036a5745083e2b01c426b18bc913947dfaf0c6:docs/evidencia/fase0-bitacora.md:generic-api-key:270

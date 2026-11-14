@@ -20,6 +20,8 @@
 
 ### 3.2. Trade-off sobre `apk/apt upgrade` frente a Fijación por Digest
 
+Decisión del 2026-11-12 (ver `docs/ESPECIFICACION.md` Parte I.4): la etapa final de los 7 `Dockerfile` aplica todas las actualizaciones de seguridad del SO, y `build-images` pasa `SECURITY_PATCH_DATE` para invalidar una vez por día la capa de actualización en el caché del daemon compartido. Se acepta perder determinismo entre builds de fechas distintas a cambio de que un CVE del SO con parche no bloquee el pipeline hasta que se publique un tag nuevo de la imagen base. La trazabilidad se mantiene porque cada SHA corresponde a una única imagen inmutable que pasa por `scan-images` antes de desplegarse.
+
 `[COMPLETAR EN FASE 5]`
 
 ## 4. Evolución de Vulnerabilidades: Medición Oficial "Antes vs. Después"
@@ -40,9 +42,33 @@
 
 ## 5. Gestión de Excepciones y Riesgos Aceptados
 
+### 5.0. Falsos Positivos Auditados de Gitleaks (`.gitleaksignore`)
+
+| Fingerprint | Regla | Justificación |
+|---|---|---|
+| `f1036a5745083e2b01c426b18bc913947dfaf0c6:docs/evidencia/fase0-bitacora.md:generic-api-key:270` | `generic-api-key` | Línea 270 de la bitácora de la Fase 0: la etiqueta de imagen citada allí no existe y se usó a propósito para provocar un fallo de pull (`manifest unknown`). No es una credencial: la regla se activó por la entropía del sufijo numérico de la etiqueta. Esa etiqueta no se repite aquí para no generar un falso positivo nuevo. Auditado el 2026-11-12. |
+
+El fingerprint incluye el SHA del commit, así que solo cubre el commit original. Para que el falso positivo no reaparezca si ese contenido se reescribe (squash o rebase), la línea lleva además el marcador inline `gitleaks:allow`, que Gitleaks respeta en cualquier commit.
+
+Una credencial real nunca se agrega a `.gitleaksignore`: se revoca, se rota y se corrige el historial según el protocolo de la Parte IV.1.
+
 ### 5.1. Excepciones Temporales con Vencimiento (`.trivyignore.yaml`)
 
-`[COMPLETAR EN FASE 2]`
+Los gates `scan-images`, `sca-dependencies` e `iac-misconfig` leen `.trivyignore.yaml`. Una vulnerabilidad `CRITICAL` o `HIGH` con parche solo puede exceptuarse por uno de estos motivos:
+
+1. **Cambio mayor incompatible:** aplicar el parche exige una migración mayor que no entra en el corto plazo.
+2. **Falso positivo demostrado.**
+3. **Parche publicado upstream pero ausente del repositorio de la base, con componente ausente** *(agregado el 2026-11-13)*: el arreglo existe en la distribución de origen (por ejemplo, RHEL) pero todavía no en los repositorios de los que actualiza la imagen (por ejemplo, UBI), de modo que la actualización diaria del SO no lo puede instalar, **y** el componente vulnerable no está instalado en la imagen. La entrada se ata al paquete exacto con `purls` (si la versión del paquete cambia, la excepción deja de aplicar) y vence en dos semanas como máximo.
+
+Toda entrada lleva `id`, `statement` y `expired_at`. Al vencer, Trivy vuelve a bloquear. Las vulnerabilidades sin parche no van en este archivo: `--ignore-unfixed` ya las filtra en el gate.
+
+**Excepciones vigentes:**
+
+| Imagen | Paquete | CVE | Motivo | Vence |
+|---|---|---|---|---|
+| `db` (`mariadb:11.8.9-ubi9`) | `krb5-libs 1.21.1-10.el9_8.1` | 14 `HIGH`: CVE-2026-71199, CVE-2026-71200, CVE-2026-107364, CVE-2026-112315 a CVE-2026-112323, CVE-2026-118380, CVE-2026-119079 | 3 | `2026-11-27` |
+
+Detalle de `krb5-libs` (pipeline 16761, job `scan-images [db]`, 2026-11-13): el arreglo es `1.21.1-10.el9_9.2` de RHEL, pero `ubi-9-baseos-rpms` solo ofrece `el9_8.1`, y un build sin caché con `--pull` y `microdnf upgrade` no encuentra nada que actualizar. Los 14 CVE afectan al KDC y a `kadmind` (DoS y alteración de solicitudes de administración). Ni `krb5-server` ni `krb5-workstation` están instalados: solo está la librería cliente, y MariaDB no corre ningún servicio Kerberos. Verificado en local: el gate pasa con la excepción y vuelve a bloquear si el `purl` no coincide o si la fecha está vencida. Si al vencer la excepción UBI sigue sin publicar el paquete, se vuelve a evaluar con una nueva fecha y nueva evidencia.
 
 `[COMPLETAR EN FASE 5]`
 

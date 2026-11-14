@@ -241,4 +241,68 @@ El pipeline del MR !33 (commit `75c6dd7`, solo documentación) falló en `scan-i
 ### 21. Pendientes
 
 - `trivy convert` informa `No enabled scanners found. Summary table will not be displayed`: revisar el contenido de `reports/trivy-image-<servicio>.txt`.
-- Tarea 3.2: push a `main` en verde y prueba de fallo forzado de `docker compose pull`.
+- Tarea 3.2: push a `main` en verde y prueba de fallo forzado de `docker compose pull`. *(Resuelto el 2026-11-11, ver §22-25.)*
+
+## Sesión 2026-11-11 — Evidencia de la tarea 3.2 (Etapa B en `main`)
+
+### 22. Pipeline de referencia en `main`
+
+- Rama protegida `main`, commit `7b8367d` (merge de `develop`): [pipeline 16616](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16616), con `deploy-staging` y `verify-staging` en verde.
+- El contenido de `main` en ese commit es idéntico al de `develop` (`3dbaed0`): ambos apuntan al mismo árbol de Git.
+- El MR de `develop` a `main` se mergeó con squash (`f94755f`), por lo que los commits de `develop` no quedaron como ancestros de `main`. Para que el próximo MR a `main` no tenga conflictos, la rama `docs/cierre-tarea-3.2` incluye un merge de `main` en `develop` que no cambia contenido.
+
+### 23. Comprobaciones del criterio de la tarea 3.2
+
+| Comprobación | Evidencia | Resultado |
+|---|---|---|
+| `deploy-staging` en verde en `ssh-docker-alumnos01` | Pipeline 16616, job `107112`: `docker compose pull` descarga las 7 imágenes `…/<servicio>-grupo16:7b8367d0`; `docker compose up -d --remove-orphans --wait` termina con los 7 contenedores `Healthy`; `docker compose ps` muestra los 7 en `Up (healthy)` y solo `web` publica un puerto (`8416->443`); `cleanup-old-images.sh 3` informa `removed 0 ref(s), skipped 0` | Cumple |
+| Sesión del registry cerrada en el camino normal | Mismo job: `docker logout "$CI_REGISTRY"` después del `pull` y otra vez en `after_script` (`Removing login credentials`) | Cumple |
+| `verify-staging` en verde con los 6 endpoints | Pipeline 16616: `RESULT: / -> 200`, `/api/clientes -> 200`, `/api/pagos -> 200`, `/api/facturas -> 200`, `/api/transacciones -> 200`, `/api/tarjetas -> 200` contra `https://docker-alumnos01:8416` | Cumple |
+| Entorno `staging` activo en GitLab Environments | Confirmado por `[YO]` en la interfaz de GitLab después del pipeline 16616 | Cumple |
+| Fallo forzado de `docker compose pull`: no queda credencial en `$DOCKER_CONFIG` | Punto 24 | Cumple |
+| Fallo forzado de `docker compose pull`: el job no deja credencial en la configuración de Docker del usuario de la VM | Punto 24; ver el hallazgo del punto 25 | Cumple para el job |
+
+### 24. Prueba de fallo forzado de `docker compose pull`
+
+- **Método:** rama descartable `test/diag-pull-failure` (commit `5488701`, MR !37, [pipeline 16619](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16619), **no se mergea**) con un único job `diag-pull-failure` en `ssh-docker-alumnos01`. El job usa `DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID`, hace login con `--password-stdin` y ejecuta `docker compose pull` con `IMAGE_TAG=no-existe-$CI_JOB_ID` en un directorio temporal con otro nombre de proyecto Compose, sin tocar el stack de staging. El `after_script` ejecuta las mismas dos líneas que `deploy-staging` (`docker logout "$CI_REGISTRY" || true` y `rm -rf "$DOCKER_CONFIG"`) y después informa el estado. Del archivo `~/.docker/config.json` solo se leen metadatos (fecha de modificación, tamaño y cantidad de entradas), nunca el contenido.
+- **Resultado (job `107153`, en rojo como se esperaba):**
+  - Antes del fallo: `Login Succeeded` y `CHECK: after login, the job-scoped config.json exists and is not empty (credential present)`.
+  - Fallo: `manifest for …/api-clientes-grupo16:no-existe-107153 not found: manifest unknown`; el script termina ahí y no llega a ningún `docker logout` propio. <!-- gitleaks:allow -->
+  - `after_script`: `Removing login credentials for …`, `AFTER: CI_JOB_STATUS=failed`, `RESULT: DOCKER_CONFIG dir -> removed`, `RESULT: user-level Docker config unchanged by this job (before = after = mtime=1794347074 size=119)`, `RESULT: containers of the scratch project -> 0`.
+- **Conclusión:** cuando `docker compose pull` falla, el `after_script` de `deploy-staging` elimina la credencial del job y el job no escribe en la configuración de Docker del usuario de la VM.
+
+### 25. Hallazgo: `~/.docker/config.json` preexistente en la cuenta compartida `deployer-dds`
+
+- **Síntoma:** el job `107153` informa `RESULT: ~/.docker/config.json -> exists, mtime=1794347074 size=119, auth entries=1`. El archivo existía antes del login del job (`BEFORE: … mtime=1794347074 size=119`) y el job no lo modificó.
+- **Fecha del archivo:** `mtime=1794347074` corresponde al 2026-11-10 18:44:34 (UTC-3).
+- **Origen:** no determinado. Todas las versiones de nuestros jobs en `ssh-docker-alumnos01` (desde `6944a5c`, diagnóstico de Fase 0) definen un `DOCKER_CONFIG` propio del job, por lo que ninguno escribe en `~/.docker/`. La cuenta `deployer-dds` es compartida con otros grupos. No se leyó el contenido del archivo, así que no se sabe a qué registry ni a qué usuario pertenece la entrada.
+- **Acción:** no se borra ni se modifica, porque no es un archivo del grupo. Se informa a la cátedra (`[YO]`).
+
+Con esto se cumple el criterio de la tarea 3.2. El archivo preexistente del punto 25 queda registrado como hallazgo ajeno al pipeline del grupo.
+
+## Sesión 2026-11-13 — Evidencia de la tarea 2.3 (Etapa C, 7 controles estáticos)
+
+### 26. Pipeline de referencia en `develop`
+
+- **Commit:** `c1ef7ed` (merge del MR !48), pipeline **16705**, en verde.
+- **Gates:** `lint-yaml` (!40), `lint-dockerfiles` (!41), `lint-code` (!42), `secret-detection` (!43), `sast-semgrep` (!45), `sca-dependencies` con su job previo `resolve-maven-deps` (!47) e `iac-misconfig` (!48). Todos en el stage `static`, con `needs: []` (salvo `sca-dependencies`, que espera a `resolve-maven-deps` por `E-03`), sin `allow_failure`, y listados en los `needs:` de `build-images`.
+
+### 27. Reports del pipeline 16705
+
+Se descargaron los 4 artifacts y se revisó su contenido:
+
+| Report | Resultado |
+|---|---|
+| `reports/gitleaks.json` | `[]`: 0 leaks. |
+| `reports/semgrep-sast.json` | Semgrep `1.100.0`: 0 `ERROR`, 18 `WARNING`, 1 `INFO`; 2 errores de parseo parcial en scripts bash, que no bloquean. |
+| `reports/trivy-sca.json` | 5 objetivos: `api-clientes/requirements.txt` (5 paquetes), `api-facturas/pom.xml` (74), `api-pagos/package-lock.json` (80), `api-tarjetas/packages.lock.json` (1) y `api-transacciones/go.mod` (3). Sin `CRITICAL` ni `HIGH`; quedan 2 `MEDIUM` y 1 `LOW`. `web` no aparece porque solo tiene `devDependencies`. |
+| `reports/trivy-iac.json` | Los 7 Dockerfiles con 26 checks aprobados y 1 fallido: `DS-0026` (`LOW`, sin instrucción `HEALTHCHECK`; los healthchecks están en `docker-compose.yml`). |
+
+Los 74 paquetes de `pom.xml` son la misma cifra que da el modo online. Sin el repositorio local de `resolve-maven-deps` serían 4, así que Trivy resolvió las dependencias desde los POM del artifact y, con `--offline-scan`, no consultó Maven Central (sin `429`, `E-03`).
+
+### 28. Control en rojo
+
+- **Cambio:** rama descartable `test/tarea-2.3-red-control` (`c222f6e`) que baja `Werkzeug` a `2.3.7` en `api-clientes/requirements.txt` (CVE-2024-34069, `HIGH`, corregido en `3.0.3`).
+- **Resultado (pipeline 16709, MR descartable):** `sca-dependencies` en rojo y `build-images` en `skipped`: ninguna imagen se construyó desde ese commit. El MR se cierra sin mergear.
+
+Con esto se cumple el criterio de la tarea 2.3.

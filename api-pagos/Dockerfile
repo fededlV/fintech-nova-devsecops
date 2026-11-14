@@ -11,9 +11,16 @@ LABEL com.fintechnova.grupo=grupo16
 # 3. Definimos que estamos en el ambiente de producción.
 ENV NODE_ENV=production
 
+# Apply every OS security update published after the upstream base image was
+# built, so a patched CVE never waits for a new base tag. CI passes the build
+# date in SECURITY_PATCH_DATE: a new value invalidates the layer cache of the
+# shared daemon, so packages are refreshed at least once a day.
+ARG SECURITY_PATCH_DATE=unset
+
 # 4. Quitamos los gestores de paquetes (npm, npx, corepack, yarn): la app no los
 #    usa en runtime y el npm incluido en la base trae dependencias vulnerables.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 

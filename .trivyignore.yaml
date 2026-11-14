@@ -1,8 +1,15 @@
-# Temporary exceptions for the scan-images and sca-dependencies gates
-# (docs/ESPECIFICACION.md Part IV.1, row 4).
+# Temporary exceptions for the scan-images, sca-dependencies and iac-misconfig
+# gates (docs/ESPECIFICACION.md Part IV.1, rows 4 to 6). Dockerfile checks
+# (DS-NNNN) go under a `misconfigurations:` key with the same fields.
 #
-# Only CRITICAL/HIGH CVEs WITH a fix may be listed here, and only when the fix
-# needs a major incompatible change or the finding is a proven false positive.
+# Only CRITICAL/HIGH CVEs WITH a fix may be listed here, and only when:
+#   a) the fix needs a major incompatible change, or
+#   b) the finding is a proven false positive, or
+#   c) the fix is published upstream but not yet in the repositories the base
+#      image updates from (e.g. UBI lags RHEL), AND the vulnerable component is
+#      verifiably absent from the image. These entries are pinned to the exact
+#      package with `purls`, so they stop matching as soon as the package
+#      changes, and expire within two weeks at most.
 # Unfixed CVEs never go here: --ignore-unfixed already filters them in the gate.
 #
 # Every entry needs:
@@ -16,4 +23,88 @@
 #       statement: Fix requires a major upgrade; tracked in ERRORES.md E-NN.
 #       expired_at: 2026-12-01
 
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-107364
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112315
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112316
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112317
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112318
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112319
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112320
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112321
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112322
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-112323
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-118380
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-119079
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-71199
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
+  - id: CVE-2026-71200
+    purls:
+      - "pkg:rpm/redhat/krb5-libs@1.21.1-10.el9_8.1?arch=x86_64&distro=redhat-9.9"
+    statement: >-
+      db (mariadb:11.8.9-ubi9) - rule c. Fixed in RHEL krb5-libs 1.21.1-10.el9_9.2, not yet in ubi-9-baseos-rpms (the daily microdnf upgrade finds nothing, checked 2026-11-13). The CVEs affect the KDC and kadmind, which are not installed (no krb5-server or krb5-workstation); only the client library is present. See SEGURIDAD.md 5.1.
+    expired_at: 2026-11-27
