@@ -383,3 +383,37 @@ Con esto se cumple el criterio de la tarea 4.1.
 - **Corrección:** el encabezado se arma en tiempo de ejecución con `printf`, de modo que el código fuente nunca contiene el bloque completo. Como el job ejecuta `gitleaks git --log-opts=HEAD` (revisa todo el historial alcanzable), un commit correctivo encima no alcanzaba: se reescribió el commit (`c63194f` → `2307c76`) y se hizo force-push de la rama del MR, sin mergear. Verificado antes del push con gitleaks `v8.30.1` sobre un clon de una sola rama: `no leaks found`.
 
 Con esto se cumple el criterio de la tarea 4.2.
+
+## Sesión 2026-11-14 — Tarea 4.3 (`deploy-production` y `verify-production`)
+
+### 36. Despliegue y verificación en producción
+
+- **Implementación:** commit `4ff377a`, mergeado en `develop` en `8e72f0d` (MR !57) y en `main` en `ea674f4` (MR !58). Detalle en `docs/ESPECIFICACION.md`, Parte V.2.C (nota "Implementación (Tarea 4.3)").
+- **Sesión del Sandbox:** EC2 Amazon Linux 2023 con IP `23.22.182.103`, variables cargadas con `scripts/actualizar-variables-sesion.sh` (§34).
+- **Pipeline:** [pipeline 16829](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16829) de `main` (`ea674f40`). Tras `promote-images` (x7) el pipeline quedó `blocked`, como se esperaba, hasta accionar `deploy-production`.
+- **`deploy-production` (job 111070, verde):** preflight `SSH_OK`; aprovisionamiento `INFO: Docker 25.0.18, Docker Compose 2.40.3`; los 7 contenedores `grupo16-production-*` quedan `healthy` con `docker.io/fededlv/<servicio>:ea674f40`, y solo `web` publica `0.0.0.0:443->443/tcp`. Cierre del job: `INFO: registry credentials in /root/.docker/config.json on the EC2: 0; job config dir present: no`.
+- **`verify-production` (job 111071, verde), artifact `reports/verify-production.log`:**
+
+  ```text
+  RESULT: / -> 200
+  RESULT: /api/clientes -> 200
+  RESULT: /api/pagos -> 200
+  RESULT: /api/facturas -> 200
+  RESULT: /api/transacciones -> 200
+  RESULT: /api/tarjetas -> 200
+  OK: Puerto 80 cerrado correctamente
+  ```
+
+### 37. Prueba negativa: fallo forzado de `docker compose pull`
+
+- **Método:** se relanzó `deploy-production` desde la UI con la variable de job `CI_COMMIT_SHORT_SHA=deadbeef` (las variables de un job manual tienen precedencia sobre las predefinidas), sin cambiar el pipeline.
+- **Resultado (job 111072, rojo como se esperaba):** `Login Succeeded` con la configuración propia del job (`/tmp/docker-config-111072/config.json`); `docker compose pull` falla con `manifest for fededlv/api-tarjetas:deadbeef not found: manifest unknown` y el job termina con `exit code 1`. El `after_script` informa `INFO: registry credentials in /root/.docker/config.json on the EC2: 0; job config dir present: no`: el token no queda en la EC2.
+- **Disponibilidad:** como el `pull` va antes del `up`, el stack desplegado no se tocó. Comprobado después de la prueba: `https://23.22.182.103/` y `/api/clientes` responden `200`.
+
+### 38. Hallazgo: un despliegue fallido deja el `.env` de la EC2 con el tag nuevo
+
+- **Situación:** el job copia `.env` y `envs/` a `~/tp-grupo16/` antes del `pull`. En la prueba del punto 37, el `.env` de la EC2 quedó con `IMAGE_TAG=deadbeef` aunque los contenedores siguen con `ea674f40`.
+- **Impacto:** ninguno mientras nadie ejecute `docker compose` a mano en la EC2 (los reinicios usan la política `restart` de cada contenedor, no el `.env`). Un `docker compose up` manual fallaría. El siguiente `deploy-production` correcto vuelve a escribir el `.env`.
+- **Mejora posible (no implementada, decisión del equipo):** copiar el bundle a un directorio temporal y reemplazar `~/tp-grupo16/` recién cuando el `pull` termine bien.
+
+Con esto se cumple el criterio de la tarea 4.3.
