@@ -203,7 +203,7 @@ La Ruta Incremental define el orden real de trabajo, aunque las tareas estén ag
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte III.1, Parte V.2.A.2, Parte V.2.C (`promote-images`)
   - **Criterio de cumplimiento verificable:** Job `promote-images` (x7) en verde en `main` tras `verify-staging`; las 7 imágenes existen en Docker Hub como `docker.io/fededlv/<servicio>:$CI_COMMIT_SHORT_SHA` (y `:$CI_COMMIT_TAG` en tags `v*`), sin haberse publicado el tag `:latest` y conservándose intacto el tag `:parte1`. El digest de `:<sha>` es el mismo antes y después del pipeline de un tag `v*` sobre ese commit, y un tag sobre un commit sin imagen candidata hace fallar `build-images`.
 
-- [ ] **Tarea 4.2 — Creación y prueba del script `scripts/actualizar-variables-sesion.sh`**
+- [x] **Tarea 4.2 — Creación y prueba del script `scripts/actualizar-variables-sesion.sh`** *(Completada el 2026-11-14: commit `2307c76`, mergeado en `develop` en `d15bb07` (MR !55); la ejecución real con la IP de la sesión `23.22.182.103` devuelve `HTTP 201 Created` para `EC2_IP` y `SSH_PRIVATE_KEY` (`variable_type=file`) con alcance `production` y verifica la IP releyendo `EC2_IP`; ver [`docs/evidencia/fase0-bitacora.md`](evidencia/fase0-bitacora.md) §34-35).*
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/ESPECIFICACION.md` → Parte V.2.B (paso 4), Parte V.3.A
   - **Criterio de cumplimiento verificable:** Ejecución de `./scripts/actualizar-variables-sesion.sh <NUEVA_EC2_IP> <RUTA_VOCKEY_PEM>` devuelve `HTTP 200 OK` (o `201 Created`) en la API de GitLab y actualiza `EC2_IP` y `SSH_PRIVATE_KEY` (`variable_type=file`) bajo `environment_scope=production`.
