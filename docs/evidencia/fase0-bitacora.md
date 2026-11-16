@@ -447,3 +447,14 @@ Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
 - **Causa:** los 7 jobs descargan la DB de Trivy a la vez (11:12:14 a 11:16:04 en el log). Después, Trivy descarga la Java DB dentro del escaneo de `api-facturas`, la única imagen con JAR (11:16:20 a 11:18:43), y ese tiempo cuenta contra el `--timeout` por defecto de 5 minutos.
 - **Corrección:** `TRIVY_TIMEOUT: 15m` en `scan-images`, para el reporte y para el gate. No cambia qué se escanea ni la política del gate.
 
+## Sesión 2026-11-16 — Prueba controlada de bloqueo (Tarea 5.3)
+
+### 43. "Pipeline en rojo" ante una configuración insegura
+
+- **Rama descartable:** `test/security-gate-block`, nunca mergeada. `05fb76d` agrega a `workflow:rules` solo esa rama (sin MR); `7c974f3` es la violación intencional: borra `USER nginx` de `web/Dockerfile`, así que el contenedor de NGINX, el único expuesto en `:443`, correría como `root`.
+- **Prueba local previa:** `trivy config --misconfig-scanners dockerfile --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml --exit-code 1 .` con `aquasec/trivy:0.75.0` informa `DS-0002 (HIGH)` en `web/Dockerfile` y sale con `exit 1`; sobre `develop` el `Dockerfile` tiene `USER nginx`.
+- **Resultado ([pipeline 16984](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16984), `7c974f3d`, rojo):** dos controles distintos detectan el mismo problema:
+  - `iac-misconfig` (job 113197): `web/Dockerfile` con `Failures: 1 (HIGH: 1, CRITICAL: 0)`, `DS-0002 (HIGH): Specify at least 1 USER command in Dockerfile with non-root user as argument`. Los otros 6 `Dockerfile` dan 0.
+  - `sast-semgrep` (job 113194): `dockerfile.security.missing-user.missing-user` en `web/Dockerfile` (`1 Code Finding`).
+  - Los otros 11 jobs de la etapa `static` pasan. Los 7 `build-images` y los 7 `scan-images` quedan en `skipped`: ninguna imagen se construye desde ese commit, así que no hay nada que escanear, promover ni desplegar.
+
