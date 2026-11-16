@@ -440,3 +440,10 @@ Con esto se cumple el criterio de la tarea 4.3.
 - **Capturas:** `capturas/parte2/production-environments-rollback.jpg` (historial del entorno) y `capturas/parte2/deploy-production-112706-passed.jpg` (job en verde). En la misma sesión se tomaron las capturas de la EC2 (`ec2-instance-summary-54-198-162-112.jpg`), la advertencia TLS (`tls-warning-54-198-162-112.png`) y las imágenes promovidas en `$CI_REGISTRY` (`ci-registry-promote-*.jpg`).
 
 Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
+
+### 42. Timeout de Trivy en `scan-images [api-facturas]`
+
+- **Situación:** en la medición de la Tarea 5.2, el pipeline 16963 (rama `test/pipeline-dag`, `bfce1287`) terminó en rojo solo por `scan-images [api-facturas]` (job 112843, 470 s): `WARN Provide a higher timeout value` y `FATAL ... failed to analyze layer ... context deadline exceeded`. Los otros 6 scans pasaron en unos 345 s.
+- **Causa:** los 7 jobs descargan la DB de Trivy a la vez (11:12:14 a 11:16:04 en el log). Después, Trivy descarga la Java DB dentro del escaneo de `api-facturas`, la única imagen con JAR (11:16:20 a 11:18:43), y ese tiempo cuenta contra el `--timeout` por defecto de 5 minutos.
+- **Corrección:** `TRIVY_TIMEOUT: 15m` en `scan-images`, para el reporte y para el gate. No cambia qué se escanea ni la política del gate.
+
