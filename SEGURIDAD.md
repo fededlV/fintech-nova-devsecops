@@ -34,7 +34,23 @@ Decisión del 2026-11-12 (ver `docs/ESPECIFICACION.md` Parte I.4): la etapa fina
 
 ### 4.2. Tabla Comparativa de Hallazgos (Parte 1 vs. Parte 2 — Misma Fecha y Versión de DB)
 
-`[COMPLETAR EN FASE 5]`
+Medición del 2026-11-16 con `aquasec/trivy:0.75.0` y la misma DB para las dos versiones (`UpdatedAt 2026-11-16 07:10:39 UTC`). Antes: `docker.io/fededlv/<servicio>:parte1`, fijadas por digest. Después: `docker.io/fededlv/<servicio>:5680fb14`, publicadas por el pipeline 16838 de `main` y desplegadas en producción. Condiciones, digests y comandos en [`docs/evidencia/fase5-antes-despues/`](docs/evidencia/fase5-antes-despues/README.md).
+
+Vulnerabilidades únicas (`ID` + paquete + versión). "C+H con parche" es lo que evalúa el gate de `scan-images` antes de `.trivyignore.yaml`.
+
+| Servicio | SO base (antes → después) | CRITICAL | HIGH | MEDIUM | LOW | Total | C+H con parche |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `web` | alpine 3.24.2 → alpine 3.24.4 | 1 → 0 | 17 → 0 | 11 → 0 | 44 → 0 | 73 → 0 | **18 → 0** |
+| `db` | redhat 9.8 → redhat 9.9 | 2 → 0 | 106 → 22 | 461 → 291 | 128 → 102 | 699 → 415 | **100 → 14** |
+| `api-clientes` | debian 13.3 → debian 13.7 | 7 → 0 | 123 → 47 | 215 → 98 | 138 → 66 | 491 → 216 | **83 → 0** |
+| `api-pagos` | alpine 3.23.4 → alpine 3.24.4 | 1 → 0 | 29 → 0 | 30 → 1 | 35 → 0 | 95 → 1 | **30 → 0** |
+| `api-facturas` | ubuntu 26.04 → alpine 3.24.4 | 9 → 0 | 42 → 0 | 110 → 0 | 53 → 0 | 215 → 0 | **51 → 0** |
+| `api-transacciones` | alpine 3.24.2 → alpine 3.24.4 | 1 → 0 | 28 → 0 | 38 → 0 | 4 → 1 | 72 → 1 | **29 → 0** |
+| `api-tarjetas` | debian 12.15 → ubuntu 24.04 | 7 → 0 | 127 → 0 | 173 → 18 | 156 → 5 | 471 → 23 | **28 → 0** |
+| **Total** | | 28 → 0 | 472 → 69 | 1038 → 408 | 558 → 174 | 2116 → 656 | **339 → 14** |
+
+- Las 7 imágenes de la Parte 1 fallarían el gate. En la Parte 2 las 7 lo pasan: los 14 `HIGH` con parche restantes son `krb5-libs` en `db`, cubiertos por la excepción temporal de §5.1.
+- Los demás `HIGH` (47 en `api-clientes`, 8 en `db`) no tienen parche publicado y quedan fuera del gate por `--ignore-unfixed` (§5.2).
 
 ### 4.3. Evidencia de Bloqueo del Pipeline ("Pipeline en Rojo")
 

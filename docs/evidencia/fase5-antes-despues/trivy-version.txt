@@ -1,0 +1,14 @@
+Version: 0.75.0
+Vulnerability DB:
+  Version: 2
+  UpdatedAt: 2026-11-16 07:10:39.763774809 +0000 UTC
+  NextUpdate: 2026-11-17 07:10:39.763774549 +0000 UTC
+  DownloadedAt: 2026-11-16 10:22:22.619638912 +0000 UTC
+Java DB:
+  Version: 1
+  UpdatedAt: 2026-11-16 00:57:00.601024044 +0000 UTC
+  NextUpdate: 2026-11-19 00:57:00.601023403 +0000 UTC
+  DownloadedAt: 2026-11-16 10:22:54.647136806 +0000 UTC
+Check Bundle:
+  Digest: sha256:b591e9190cff4aa4e385b1a25bccfd9ecf178d3c77fd194e1410b7ce7e1df058
+  DownloadedAt: 2026-11-10 00:02:48.924745274 +0000 UTC
