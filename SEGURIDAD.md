@@ -54,7 +54,17 @@ Vulnerabilidades únicas (`ID` + paquete + versión). "C+H con parche" es lo que
 
 ### 4.3. Evidencia de Bloqueo del Pipeline ("Pipeline en Rojo")
 
-`[COMPLETAR EN FASE 5]`
+Prueba controlada del 2026-11-16 en la rama descartable `test/security-gate-block` (nunca mergeada): el commit `7c974f3` borra `USER nginx` de `web/Dockerfile`, de modo que NGINX, el único servicio expuesto en `:443`, correría como `root`.
+
+| Control | Job | Hallazgo | Resultado |
+|---|---|---|---|
+| `iac-misconfig` (Trivy `config`) | 113197 | `DS-0002 (HIGH)`: falta un `USER` no root en `web/Dockerfile` | Rojo (`exit 1`) |
+| `sast-semgrep` (Semgrep) | 113194 | `dockerfile.security.missing-user.missing-user` en `web/Dockerfile` | Rojo |
+| `build-images` (x7) y `scan-images` (x7) | — | — | `skipped`: no se construye ninguna imagen |
+
+El [pipeline 16984](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16984) termina en rojo y la configuración insegura no llega a ningún registry ni entorno. Dos controles independientes detectan el mismo problema. Captura: [`capturas/parte2/pipeline-16984-security-gate-block.png`](capturas/parte2/pipeline-16984-security-gate-block.png). Detalle en `docs/evidencia/fase0-bitacora.md` §43.
+
+Antes, la Tarea 2.3 había verificado el bloqueo por una dependencia vulnerable: `Werkzeug 2.3.7` en `api-clientes` puso en rojo `sca-dependencies` (pipeline 16709, bitácora §28).
 
 ## 5. Gestión de Excepciones y Riesgos Aceptados
 
