@@ -1,5 +1,5 @@
 # TP 2026 — DevOps — Grupo 16
-### Dockerización y despliegue de microservicios en AWS EC2 — *FinTech Nova*
+### CI/CD, DevSecOps y despliegue de microservicios en AWS EC2 — *FinTech Nova*
 
 | Integrante | Legajo |
 |---|---|
@@ -7,6 +7,76 @@
 | Escobar, Máximo | 93052 |
 | López Mora, Francisco | 96274 |
 | Alfonso, Francisco | 96742 |
+
+---
+
+# Parte 2 — CI/CD y DevSecOps
+
+Un pipeline de GitLab reemplaza al `deploy.sh` manual de la Parte 1: cada commit pasa por controles de seguridad, se construye y escanea una sola vez, se despliega en **Staging** (`docker-alumnos01`) y la misma imagen se promueve a Docker Hub y a **Producción** (AWS EC2).
+
+### Pipeline
+
+```
+static (13 jobs) ──► build-images (x7) ──► scan-images (x7) ──► deploy-staging ──► verify-staging ──► promote-images (x7) ──► deploy-production ──► verify-production
+```
+
+| Etapa | Jobs | Qué hace |
+|---|---|---|
+| `static` | `lint-yaml`, `lint-dockerfiles`, `lint-code` (x6), `secret-detection`, `sast-semgrep`, `resolve-maven-deps`, `sca-dependencies`, `iac-misconfig` | Linters del stack, Gitleaks, Semgrep, Hadolint y Trivy sobre dependencias y `Dockerfile`. Si uno falla, no se construye nada. |
+| `build` | `build-images` (x7) | Construye cada servicio con su propio contexto y lo publica en el registry del laboratorio como `<servicio>-grupo16:<sha>`. Si la imagen de ese SHA ya existe, la reutiliza. |
+| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo y gate `CRITICAL`/`HIGH` con parche. |
+| `deploy` / `verify` | `deploy-staging`, `verify-staging` | Despliega el stack en `docker-alumnos01` y comprueba `/` y las 5 APIs por HTTPS. |
+| `promote` | `promote-images` (x7) | Copia la misma imagen a `docker.io/fededlv/<servicio>:<sha>` (y `:<tag>` en un `v*`). Nunca `:latest`. |
+| `production` / `verify-production` | `deploy-production`, `verify-production` | Despliega por SSH en la EC2 y comprueba las 5 APIs por HTTPS y que el puerto `80` esté cerrado. |
+
+Los jobs usan `needs:`, así que el pipeline es un DAG: cada servicio avanza en cuanto termina lo que necesita. Diagramas completos en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md), Parte III.
+
+### Qué corre en cada caso
+
+| Evento | Etapas |
+|---|---|
+| Merge request | `static`, `build`, `scan` |
+| Push a `develop` | Lo anterior + `deploy-staging` y `verify-staging` |
+| Push a `main` | Lo anterior + `promote-images`; `deploy-production` queda **manual** (botón *Play*) |
+| Tag `v*` (protegido) | Igual que `main`, con `deploy-production` automático |
+
+### Entornos
+
+| | Staging | Producción |
+|---|---|---|
+| Host | VM del laboratorio `docker-alumnos01` (compartida) | EC2 `t3.medium` del Sandbox de AWS Academy |
+| Registry | `$CI_REGISTRY` (laboratorio), `<servicio>-grupo16:<sha>` | Docker Hub, `docker.io/fededlv/<servicio>:<sha>` |
+| Acceso | `https://docker-alumnos01:8416` (red del laboratorio) | `https://<IP pública de la sesión>` (`:443`) |
+| Variables | Alcance `staging` en GitLab | Alcance `production`; `EC2_IP` y `SSH_PRIVATE_KEY` cambian en cada sesión |
+
+### Desplegar en producción
+
+1. Iniciar la sesión del Sandbox y la EC2.
+2. Actualizar `EC2_IP` y `SSH_PRIVATE_KEY` en GitLab: `scripts/actualizar-variables-sesion.sh <IP> <ruta a vockey.pem>` (necesita `GITLAB_API_TOKEN` en el entorno local).
+3. En el pipeline de `main`, accionar `deploy-production`. `verify-production` corre a continuación.
+
+**Rollback:** Operate → Environments → `production` → *Rollback* sobre un despliegue anterior. GitLab vuelve a ejecutar el `deploy-production` de ese pipeline con su SHA (probado en la Tarea 4.4: job 112706).
+
+### Resultados medidos
+
+| Medición | Resultado | Evidencia |
+|---|---|---|
+| Vulnerabilidades, Parte 1 → Parte 2 (misma fecha y DB de Trivy) | `CRITICAL`: 28 → 0. `CRITICAL` + `HIGH` con parche: 339 → 14 (excepción temporal documentada) | [`SEGURIDAD.md`](SEGURIDAD.md) §4.2 |
+| Duración del pipeline, DAG frente a serie | 9 min 35 s contra 36 min 26 s (−74 %) | [`docs/evidencia/fase5-dag-vs-serie/`](docs/evidencia/fase5-dag-vs-serie/README.md) |
+| Bloqueo ante una configuración insegura | `web` como root: `iac-misconfig` y `sast-semgrep` en rojo, ninguna imagen construida | [`SEGURIDAD.md`](SEGURIDAD.md) §4.3 |
+
+### Documentación de la Parte 2
+
+- 🔒 [`SEGURIDAD.md`](SEGURIDAD.md): herramientas, políticas de bloqueo, excepciones, riesgos aceptados y manejo de secretos.
+- 🛠️ [`ERRORES.md`](ERRORES.md): errores de la documentación (E-01 a E-08) y errores reales de la implementación (I-01 a I-11).
+- ☁️ [`AWS_EC2.md`](AWS_EC2.md): instancia de producción.
+- 📐 [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md): especificación técnica, diagramas y respuestas a las preguntas de la consigna (Parte VI.1).
+- 🗂️ [`docs/adr/`](docs/adr/): decisiones de arquitectura (`ADR-001` a `ADR-007`).
+- ✅ [`docs/PLAN.md`](docs/PLAN.md) y [`docs/evidencia/`](docs/evidencia/): plan de tareas y evidencia de cada una.
+
+---
+
+# Parte 1 — Dockerización y despliegue manual
 
 ---
 
