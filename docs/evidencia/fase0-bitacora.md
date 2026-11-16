@@ -437,7 +437,7 @@ Con esto se cumple el criterio de la tarea 4.3.
 - **Método:** Operate → Environments → `production` → Rollback sobre el despliegue de `ea674f40`. GitLab vuelve a ejecutar el job `deploy-production` del pipeline 16829 con las variables actuales del proyecto (la IP nueva).
 - **Resultado (job 112706, pipeline 16829, verde):** los 7 contenedores `grupo16-production-*` quedan `healthy` con `docker.io/fededlv/<servicio>:ea674f40`; `ea674f40` queda como despliegue actual del entorno.
 - **Alcance de la verificación:** el Rollback vuelve a ejecutar solo el job de despliegue, no `verify-production`; la prueba funcional es el `healthcheck` de los 7 servicios dentro del job.
-- **Capturas:** `capturas/parte2/production-environments-rollback.jpg` (historial del entorno) y `capturas/parte2/deploy-production-112706-passed.jpg` (job en verde). En la misma sesión se tomaron las capturas de la EC2 (`ec2-instance-summary-54-198-162-112.jpg`), la advertencia TLS (`tls-warning-54-198-162-112.png`) y las imágenes promovidas en `$CI_REGISTRY` (`ci-registry-promote-*.jpg`).
+- **Capturas:** `capturas/parte2/production-environments-rollback.jpg` (historial del entorno) y `capturas/parte2/deploy-production-112706-passed.jpg` (job en verde). Las capturas de la EC2, la advertencia TLS y las imágenes de esa sesión se reemplazaron por el juego completo de la Tarea 5.4, tomado en una única sesión (§44).
 
 Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
 
@@ -458,3 +458,19 @@ Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
   - `sast-semgrep` (job 113194): `dockerfile.security.missing-user.missing-user` en `web/Dockerfile` (`1 Code Finding`).
   - Los otros 11 jobs de la etapa `static` pasan. Los 7 `build-images` y los 7 `scan-images` quedan en `skipped`: ninguna imagen se construye desde ese commit, así que no hay nada que escanear, promover ni desplegar.
 
+## Sesión 2026-11-16 — Capturas integrales de Producción (Tarea 5.4)
+
+### 44. Una sola sesión del Sandbox para toda la evidencia de Producción
+
+- **Motivo:** las capturas de las Tareas 4.3 y 4.4 venían de dos sesiones distintas del Sandbox (la de la Tarea 4.3 y la de la 4.4, IP `54.198.162.112`). Cada sesión crea una cuenta y una instancia nuevas, así que se rehicieron todas en una sola. Las capturas viejas de `capturas/parte2/` (EC2, Docker Hub, `$CI_REGISTRY`, pipeline 16829, TLS y ABM) se borraron; quedan solo las del Rollback (§41) y la del pipeline en rojo (§43).
+- **Instancia:** `i-06122946b026b03ec` (`tp-devops-2026-ec2`, `t3.medium`, `us-east-1a`), IP pública `32.201.1.30`, lanzada a las 19:04:41 (UTC−3). Security Group `devops-tp-https` (`sg-0c5276b83df3262b2`): `22/TCP` solo desde `200.10.191.20/32` (IP de salida del laboratorio, ADR-007) y `443/TCP` público; el puerto `80` no tiene regla de entrada.
+- **Pipeline ([16993](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16993), `main`, `8c87f4ce`, verde, 38 jobs):** `deploy-staging` 113493 y `verify-staging` 113494; `promote-images` 113495 a 113501; `deploy-production` 113502 (accionado a mano, 22:09:44 a 22:13:10 UTC, después del arranque de la instancia) y `verify-production` 113503. La API de GitLab informa `status: success` y los 38 jobs en `success`.
+- **Detalle:** las dos capturas del grafo (`5.4-pipeline-16993-passed-*.png`) muestran la insignia `Blocked` porque la página se abrió antes de accionar `deploy-production` y no se recargó; los jobs se ven en verde, y las capturas de artifacts y de `build-images` muestran el pipeline como `Passed`.
+- **Capturas (28, todas con sufijo `-32-201-1-30`):**
+  - EC2: `5.4-ec2-summary`, `5.4-ec2-networking`, `5.4-ec2-security`.
+  - Pipeline: `5.4-pipeline-16993-passed-1` y `-2`; artifacts descargables: `5.4-pipeline-16993-artifacts-1` a `-3`.
+  - `$CI_REGISTRY`: log de `build-images` de los 7 servicios (`5.4-ci-registry-build-<servicio>`).
+  - Docker Hub: los 7 repositorios de `fededlv` con el tag `8c87f4ce` (`5.4-dockerhub-<servicio>`).
+  - HTTPS: advertencia del certificado autofirmado (`5.4-tls-warning`) y los 5 ABM con la URL `https://32.201.1.30` visible (`5.4-web-<entidad>`).
+
+Con esto se cumple el criterio de la tarea 5.4.
