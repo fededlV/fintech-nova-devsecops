@@ -65,6 +65,37 @@ Los jobs usan `needs:`, así que el pipeline es un DAG: cada servicio avanza en 
 | Duración del pipeline, DAG frente a serie | 9 min 35 s contra 36 min 26 s (−74 %) | [`docs/evidencia/fase5-dag-vs-serie/`](docs/evidencia/fase5-dag-vs-serie/README.md) |
 | Bloqueo ante una configuración insegura | `web` como root: `iac-misconfig` y `sast-semgrep` en rojo, ninguna imagen construida | [`SEGURIDAD.md`](SEGURIDAD.md) §4.3 |
 
+### Evidencia de Producción
+
+Todas las capturas son de una única sesión del Sandbox (instancia `i-06122946b026b03ec`, IP `32.201.1.30`) y del [pipeline 16993](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16993) de `main` (`8c87f4ce`). Detalle de la instancia en [`AWS_EC2.md`](AWS_EC2.md).
+
+**Pipeline completo en verde** (las capturas del grafo se tomaron antes de recargar la página tras accionar `deploy-production`, por eso la insignia dice `Blocked`; la lista de pipelines lo muestra como `Passed`):
+
+![Pipeline 16993: static, build, scan, deploy](capturas/parte2/5.4-pipeline-16993-passed-1-32-201-1-30.png)
+![Pipeline 16993: verify, promote, production, verify-production](capturas/parte2/5.4-pipeline-16993-passed-2-32-201-1-30.png)
+
+**Artifacts descargables** (reportes de los controles y de los escaneos):
+
+![Artifacts del pipeline 16993](capturas/parte2/5.4-pipeline-16993-artifacts-1-32-201-1-30.png)
+![Artifacts del pipeline 16993 (cont.)](capturas/parte2/5.4-pipeline-16993-artifacts-2-32-201-1-30.png)
+![Artifacts del pipeline 16993 (cont.)](capturas/parte2/5.4-pipeline-16993-artifacts-3-32-201-1-30.png)
+
+**Imágenes en `$CI_REGISTRY`** (log de `build-images` publicando `<servicio>-grupo16:8c87f4ce`): [api-clientes](capturas/parte2/5.4-ci-registry-build-api-clientes-32-201-1-30.png) · [api-pagos](capturas/parte2/5.4-ci-registry-build-api-pagos-32-201-1-30.png) · [api-facturas](capturas/parte2/5.4-ci-registry-build-api-facturas-32-201-1-30.png) · [api-transacciones](capturas/parte2/5.4-ci-registry-build-api-transacciones-32-201-1-30.png) · [api-tarjetas](capturas/parte2/5.4-ci-registry-build-api-tarjetas-32-201-1-30.png) · [db](capturas/parte2/5.4-ci-registry-build-db-32-201-1-30.png) · [web](capturas/parte2/5.4-ci-registry-build-web-32-201-1-30.png)
+
+**Imágenes en Docker Hub** (`fededlv/<servicio>:8c87f4ce`): [api-clientes](capturas/parte2/5.4-dockerhub-api-clientes-32-201-1-30.png) · [api-pagos](capturas/parte2/5.4-dockerhub-api-pagos-32-201-1-30.png) · [api-facturas](capturas/parte2/5.4-dockerhub-api-facturas-32-201-1-30.png) · [api-transacciones](capturas/parte2/5.4-dockerhub-api-transacciones-32-201-1-30.png) · [api-tarjetas](capturas/parte2/5.4-dockerhub-api-tarjetas-32-201-1-30.png) · [db](capturas/parte2/5.4-dockerhub-db-32-201-1-30.png) · [web](capturas/parte2/5.4-dockerhub-web-32-201-1-30.png)
+
+**Consola de AWS EC2:** [resumen](capturas/parte2/5.4-ec2-summary-32-201-1-30.png) · [red](capturas/parte2/5.4-ec2-networking-32-201-1-30.png) · [Security Group](capturas/parte2/5.4-ec2-security-32-201-1-30.png)
+
+**Los 5 ABM por HTTPS en `https://32.201.1.30`** (con la [advertencia del certificado autofirmado](capturas/parte2/5.4-tls-warning-32-201-1-30.png)):
+
+![Clientes](capturas/parte2/5.4-web-clientes-32-201-1-30.png)
+![Pagos](capturas/parte2/5.4-web-pagos-32-201-1-30.png)
+![Facturas](capturas/parte2/5.4-web-facturas-32-201-1-30.png)
+![Transacciones](capturas/parte2/5.4-web-transacciones-32-201-1-30.png)
+![Tarjetas](capturas/parte2/5.4-web-tarjetas-32-201-1-30.png)
+
+**Rollback** (Tarea 4.4, sesión anterior): [historial del entorno](capturas/parte2/production-environments-rollback.jpg) · [job 112706](capturas/parte2/deploy-production-112706-passed.jpg)
+
 ### Documentación de la Parte 2
 
 - 🔒 [`SEGURIDAD.md`](SEGURIDAD.md): herramientas, políticas de bloqueo, excepciones, riesgos aceptados y manejo de secretos.
