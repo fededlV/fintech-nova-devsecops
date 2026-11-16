@@ -34,11 +34,37 @@ Decisión del 2026-11-12 (ver `docs/ESPECIFICACION.md` Parte I.4): la etapa fina
 
 ### 4.2. Tabla Comparativa de Hallazgos (Parte 1 vs. Parte 2 — Misma Fecha y Versión de DB)
 
-`[COMPLETAR EN FASE 5]`
+Medición del 2026-11-16 con `aquasec/trivy:0.75.0` y la misma DB para las dos versiones (`UpdatedAt 2026-11-16 07:10:39 UTC`). Antes: `docker.io/fededlv/<servicio>:parte1`, fijadas por digest. Después: `docker.io/fededlv/<servicio>:5680fb14`, publicadas por el pipeline 16838 de `main` y desplegadas en producción. Condiciones, digests y comandos en [`docs/evidencia/fase5-antes-despues/`](docs/evidencia/fase5-antes-despues/README.md).
+
+Vulnerabilidades únicas (`ID` + paquete + versión). "C+H con parche" es lo que evalúa el gate de `scan-images` antes de `.trivyignore.yaml`.
+
+| Servicio | SO base (antes → después) | CRITICAL | HIGH | MEDIUM | LOW | Total | C+H con parche |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `web` | alpine 3.24.2 → alpine 3.24.4 | 1 → 0 | 17 → 0 | 11 → 0 | 44 → 0 | 73 → 0 | **18 → 0** |
+| `db` | redhat 9.8 → redhat 9.9 | 2 → 0 | 106 → 22 | 461 → 291 | 128 → 102 | 699 → 415 | **100 → 14** |
+| `api-clientes` | debian 13.3 → debian 13.7 | 7 → 0 | 123 → 47 | 215 → 98 | 138 → 66 | 491 → 216 | **83 → 0** |
+| `api-pagos` | alpine 3.23.4 → alpine 3.24.4 | 1 → 0 | 29 → 0 | 30 → 1 | 35 → 0 | 95 → 1 | **30 → 0** |
+| `api-facturas` | ubuntu 26.04 → alpine 3.24.4 | 9 → 0 | 42 → 0 | 110 → 0 | 53 → 0 | 215 → 0 | **51 → 0** |
+| `api-transacciones` | alpine 3.24.2 → alpine 3.24.4 | 1 → 0 | 28 → 0 | 38 → 0 | 4 → 1 | 72 → 1 | **29 → 0** |
+| `api-tarjetas` | debian 12.15 → ubuntu 24.04 | 7 → 0 | 127 → 0 | 173 → 18 | 156 → 5 | 471 → 23 | **28 → 0** |
+| **Total** | | 28 → 0 | 472 → 69 | 1038 → 408 | 558 → 174 | 2116 → 656 | **339 → 14** |
+
+- Las 7 imágenes de la Parte 1 fallarían el gate. En la Parte 2 las 7 lo pasan: los 14 `HIGH` con parche restantes son `krb5-libs` en `db`, cubiertos por la excepción temporal de §5.1.
+- Los demás `HIGH` (47 en `api-clientes`, 8 en `db`) no tienen parche publicado y quedan fuera del gate por `--ignore-unfixed` (§5.2).
 
 ### 4.3. Evidencia de Bloqueo del Pipeline ("Pipeline en Rojo")
 
-`[COMPLETAR EN FASE 5]`
+Prueba controlada del 2026-11-16 en la rama descartable `test/security-gate-block` (nunca mergeada): el commit `7c974f3` borra `USER nginx` de `web/Dockerfile`, de modo que NGINX, el único servicio expuesto en `:443`, correría como `root`.
+
+| Control | Job | Hallazgo | Resultado |
+|---|---|---|---|
+| `iac-misconfig` (Trivy `config`) | 113197 | `DS-0002 (HIGH)`: falta un `USER` no root en `web/Dockerfile` | Rojo (`exit 1`) |
+| `sast-semgrep` (Semgrep) | 113194 | `dockerfile.security.missing-user.missing-user` en `web/Dockerfile` | Rojo |
+| `build-images` (x7) y `scan-images` (x7) | — | — | `skipped`: no se construye ninguna imagen |
+
+El [pipeline 16984](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16984) termina en rojo y la configuración insegura no llega a ningún registry ni entorno. Dos controles independientes detectan el mismo problema. Captura: [`capturas/parte2/pipeline-16984-security-gate-block.png`](capturas/parte2/pipeline-16984-security-gate-block.png). Detalle en `docs/evidencia/fase0-bitacora.md` §43.
+
+Antes, la Tarea 2.3 había verificado el bloqueo por una dependencia vulnerable: `Werkzeug 2.3.7` en `api-clientes` puso en rojo `sca-dependencies` (pipeline 16709, bitácora §28).
 
 ## 5. Gestión de Excepciones y Riesgos Aceptados
 

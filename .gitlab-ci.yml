@@ -403,6 +403,10 @@ scan-images:
     TRIVY_PASSWORD: "$CI_REGISTRY_PASSWORD"
     TRIVY_CACHE_DIR: /tmp/trivy-cache
     TRIVY_NO_PROGRESS: "true"
+    # The Java DB is downloaded inside the scan (only for images with JARs) and
+    # counts against the 5m default timeout. With 7 scans downloading the DBs
+    # at once, api-facturas exceeded it (pipeline 16963): use a wider margin.
+    TRIVY_TIMEOUT: 15m
   before_script:
     - *registry-guards
     - ': "${CA_CERTIFICATE:?CA_CERTIFICATE no definido}"'

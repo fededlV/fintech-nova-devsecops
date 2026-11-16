@@ -14,6 +14,10 @@
 #   TRIVY_FS_OFFLINE=1 adds --offline-scan to trivy fs, so Trivy does not query
 #   Maven Central for api-facturas (avoids the 429 block, ERRORES.md E-03) at the
 #   cost of missing versions managed by remote parent POMs/BOMs.
+#   TRIVY_REUSE_DB=1 skips the DB download and reuses the DBs already cached in the
+#   volume, so two runs (task 5.1: Part 1 and Part 2) scan with the same DB.
+#   IMAGES_ONLY=1 runs only trivy image (trivy fs, trivy config and hadolint read the
+#   current sources, which do not belong to the images being compared).
 #   images_file: lines "<service> <image@sha256:...>". Default: the Part 1 baseline
 #   digests recorded in docs/evidencia/parte1-digests.md.
 set -euo pipefail
@@ -59,9 +63,13 @@ trivy() {
     "$TRIVY_IMAGE" "$@"
 }
 
-echo "== Trivy DB update"
-trivy image --download-db-only --db-repository "$DB_REPO"
-trivy image --download-java-db-only --java-db-repository "$JAVA_DB_REPO"
+if [[ "${TRIVY_REUSE_DB:-0}" == "1" ]]; then
+  echo "== Reusing the cached Trivy DBs (no update)"
+else
+  echo "== Trivy DB update"
+  trivy image --download-db-only --db-repository "$DB_REPO"
+  trivy image --download-java-db-only --java-db-repository "$JAVA_DB_REPO"
+fi
 trivy --version > "$OUT_DIR/trivy-version.txt"
 cat "$OUT_DIR/trivy-version.txt"
 
@@ -77,6 +85,14 @@ for svc in "${SERVICES[@]}"; do
   trivy convert --format table --output "/out/trivy-image-$svc.txt" \
     "/out/trivy-image-$svc.json"
 done
+
+if [[ "${IMAGES_ONLY:-0}" == "1" ]]; then
+  for svc in "${SERVICES[@]}"; do
+    [[ -s "$OUT_DIR/trivy-image-$svc.json" ]] || { echo "missing report: trivy-image-$svc.json" >&2; exit 1; }
+  done
+  echo "== Done (images only). Reports in $OUT_DIR"
+  exit 0
+fi
 
 echo "== trivy fs (dependencies)"
 trivy fs "${COMMON[@]}" "${FS_EXTRA[@]}" --scanners vuln --format json --output /out/trivy-fs.json .

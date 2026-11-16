@@ -417,3 +417,44 @@ Con esto se cumple el criterio de la tarea 4.2.
 - **Mejora posible (no implementada, decisión del equipo):** copiar el bundle a un directorio temporal y reemplazar `~/tp-grupo16/` recién cuando el `pull` termine bien.
 
 Con esto se cumple el criterio de la tarea 4.3.
+
+## Sesión 2026-11-16 — Tarea 4.4 (Rollback desde GitLab Environments)
+
+### 39. Nueva sesión del Sandbox: IP vieja y token revocado
+
+- **Primer intento (job 111306, pipeline 16838, rojo):** `deploy-production` sobre `5680fb14` (merge `develop` → `main` con el cierre de la tarea 4.3) falla en el preflight con `ssh: connect to host 23.22.182.103 port 22: Operation timed out`. La variable `EC2_IP` seguía con la IP de la sesión anterior: el job corta con el mensaje esperado y el `after_script` borra la clave igual.
+- **Script de sesión:** `scripts/actualizar-variables-sesion.sh` devolvió `HTTP 401: {"error":"invalid_token","error_description":"Token was revoked. You have to re-authorize from the user."}`. El `GITLAB_API_TOKEN` guardado había sido revocado; se generó uno nuevo y el script actualizó `EC2_IP` (`54.198.162.112`) y `SSH_PRIVATE_KEY` con alcance `production`.
+- **Lección para el informe:** antes de accionar `deploy-production` en cada sesión nueva hay que correr el script, y el token de la API de GitLab es una dependencia más de la sesión (si se revoca o vence, el script falla con `401` antes de tocar nada).
+
+### 40. Despliegue de un segundo commit en producción
+
+- **`deploy-production` (job 112705, pipeline 16838, verde):** reintento del job 111306 con las variables nuevas; los 7 servicios quedan `healthy` con `docker.io/fededlv/<servicio>:5680fb14`.
+- **`verify-production` (job 111307, verde):** los 6 endpoints HTTPS responden `200` y el puerto `80` está cerrado.
+- Con esto el entorno `production` tiene dos commits desplegados con éxito (`ea674f40` y `5680fb14`), condición necesaria para el Rollback.
+
+### 41. Rollback a `ea674f40`
+
+- **Método:** Operate → Environments → `production` → Rollback sobre el despliegue de `ea674f40`. GitLab vuelve a ejecutar el job `deploy-production` del pipeline 16829 con las variables actuales del proyecto (la IP nueva).
+- **Resultado (job 112706, pipeline 16829, verde):** los 7 contenedores `grupo16-production-*` quedan `healthy` con `docker.io/fededlv/<servicio>:ea674f40`; `ea674f40` queda como despliegue actual del entorno.
+- **Alcance de la verificación:** el Rollback vuelve a ejecutar solo el job de despliegue, no `verify-production`; la prueba funcional es el `healthcheck` de los 7 servicios dentro del job.
+- **Capturas:** `capturas/parte2/production-environments-rollback.jpg` (historial del entorno) y `capturas/parte2/deploy-production-112706-passed.jpg` (job en verde). En la misma sesión se tomaron las capturas de la EC2 (`ec2-instance-summary-54-198-162-112.jpg`), la advertencia TLS (`tls-warning-54-198-162-112.png`) y las imágenes promovidas en `$CI_REGISTRY` (`ci-registry-promote-*.jpg`).
+
+Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
+
+### 42. Timeout de Trivy en `scan-images [api-facturas]`
+
+- **Situación:** en la medición de la Tarea 5.2, el pipeline 16963 (rama `test/pipeline-dag`, `bfce1287`) terminó en rojo solo por `scan-images [api-facturas]` (job 112843, 470 s): `WARN Provide a higher timeout value` y `FATAL ... failed to analyze layer ... context deadline exceeded`. Los otros 6 scans pasaron en unos 345 s.
+- **Causa:** los 7 jobs descargan la DB de Trivy a la vez (11:12:14 a 11:16:04 en el log). Después, Trivy descarga la Java DB dentro del escaneo de `api-facturas`, la única imagen con JAR (11:16:20 a 11:18:43), y ese tiempo cuenta contra el `--timeout` por defecto de 5 minutos.
+- **Corrección:** `TRIVY_TIMEOUT: 15m` en `scan-images`, para el reporte y para el gate. No cambia qué se escanea ni la política del gate.
+
+## Sesión 2026-11-16 — Prueba controlada de bloqueo (Tarea 5.3)
+
+### 43. "Pipeline en rojo" ante una configuración insegura
+
+- **Rama descartable:** `test/security-gate-block`, nunca mergeada. `05fb76d` agrega a `workflow:rules` solo esa rama (sin MR); `7c974f3` es la violación intencional: borra `USER nginx` de `web/Dockerfile`, así que el contenedor de NGINX, el único expuesto en `:443`, correría como `root`.
+- **Prueba local previa:** `trivy config --misconfig-scanners dockerfile --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml --exit-code 1 .` con `aquasec/trivy:0.75.0` informa `DS-0002 (HIGH)` en `web/Dockerfile` y sale con `exit 1`; sobre `develop` el `Dockerfile` tiene `USER nginx`.
+- **Resultado ([pipeline 16984](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16984), `7c974f3d`, rojo):** dos controles distintos detectan el mismo problema:
+  - `iac-misconfig` (job 113197): `web/Dockerfile` con `Failures: 1 (HIGH: 1, CRITICAL: 0)`, `DS-0002 (HIGH): Specify at least 1 USER command in Dockerfile with non-root user as argument`. Los otros 6 `Dockerfile` dan 0.
+  - `sast-semgrep` (job 113194): `dockerfile.security.missing-user.missing-user` en `web/Dockerfile` (`1 Code Finding`).
+  - Los otros 11 jobs de la etapa `static` pasan. Los 7 `build-images` y los 7 `scan-images` quedan en `skipped`: ninguna imagen se construye desde ese commit, así que no hay nada que escanear, promover ni desplegar.
+
