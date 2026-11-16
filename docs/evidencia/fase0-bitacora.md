@@ -417,3 +417,26 @@ Con esto se cumple el criterio de la tarea 4.2.
 - **Mejora posible (no implementada, decisión del equipo):** copiar el bundle a un directorio temporal y reemplazar `~/tp-grupo16/` recién cuando el `pull` termine bien.
 
 Con esto se cumple el criterio de la tarea 4.3.
+
+## Sesión 2026-11-16 — Tarea 4.4 (Rollback desde GitLab Environments)
+
+### 39. Nueva sesión del Sandbox: IP vieja y token revocado
+
+- **Primer intento (job 111306, pipeline 16838, rojo):** `deploy-production` sobre `5680fb14` (merge `develop` → `main` con el cierre de la tarea 4.3) falla en el preflight con `ssh: connect to host 23.22.182.103 port 22: Operation timed out`. La variable `EC2_IP` seguía con la IP de la sesión anterior: el job corta con el mensaje esperado y el `after_script` borra la clave igual.
+- **Script de sesión:** `scripts/actualizar-variables-sesion.sh` devolvió `HTTP 401: {"error":"invalid_token","error_description":"Token was revoked. You have to re-authorize from the user."}`. El `GITLAB_API_TOKEN` guardado había sido revocado; se generó uno nuevo y el script actualizó `EC2_IP` (`54.198.162.112`) y `SSH_PRIVATE_KEY` con alcance `production`.
+- **Lección para el informe:** antes de accionar `deploy-production` en cada sesión nueva hay que correr el script, y el token de la API de GitLab es una dependencia más de la sesión (si se revoca o vence, el script falla con `401` antes de tocar nada).
+
+### 40. Despliegue de un segundo commit en producción
+
+- **`deploy-production` (job 112705, pipeline 16838, verde):** reintento del job 111306 con las variables nuevas; los 7 servicios quedan `healthy` con `docker.io/fededlv/<servicio>:5680fb14`.
+- **`verify-production` (job 111307, verde):** los 6 endpoints HTTPS responden `200` y el puerto `80` está cerrado.
+- Con esto el entorno `production` tiene dos commits desplegados con éxito (`ea674f40` y `5680fb14`), condición necesaria para el Rollback.
+
+### 41. Rollback a `ea674f40`
+
+- **Método:** Operate → Environments → `production` → Rollback sobre el despliegue de `ea674f40`. GitLab vuelve a ejecutar el job `deploy-production` del pipeline 16829 con las variables actuales del proyecto (la IP nueva).
+- **Resultado (job 112706, pipeline 16829, verde):** los 7 contenedores `grupo16-production-*` quedan `healthy` con `docker.io/fededlv/<servicio>:ea674f40`; `ea674f40` queda como despliegue actual del entorno.
+- **Alcance de la verificación:** el Rollback vuelve a ejecutar solo el job de despliegue, no `verify-production`; la prueba funcional es el `healthcheck` de los 7 servicios dentro del job.
+- **Capturas:** `capturas/parte2/production-environments-rollback.jpg` (historial del entorno) y `capturas/parte2/deploy-production-112706-passed.jpg` (job en verde). En la misma sesión se tomaron las capturas de la EC2 (`ec2-instance-summary-54-198-162-112.jpg`), la advertencia TLS (`tls-warning-54-198-162-112.png`) y las imágenes promovidas en `$CI_REGISTRY` (`ci-registry-promote-*.jpg`).
+
+Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
