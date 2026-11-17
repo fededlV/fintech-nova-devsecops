@@ -24,7 +24,7 @@ static (13 jobs) ──► build-images (x7) ──► scan-images (x7) ──�
 |---|---|---|
 | `static` | `lint-yaml`, `lint-dockerfiles`, `lint-code` (x6), `secret-detection`, `sast-semgrep`, `resolve-maven-deps`, `sca-dependencies`, `iac-misconfig` | Linters del stack, Gitleaks, Semgrep, Hadolint y Trivy sobre dependencias y `Dockerfile`. Si uno falla, no se construye nada. |
 | `build` | `build-images` (x7) | Construye cada servicio con su propio contexto y lo publica en el registry del laboratorio como `<servicio>-grupo16:<sha>`. Si la imagen de ese SHA ya existe, la reutiliza. |
-| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo y gate `CRITICAL`/`HIGH` con parche. |
+| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo, SBOM CycloneDX (`reports/sbom-<servicio>.cdx.json`) y gate `CRITICAL`/`HIGH` con parche. |
 | `deploy` / `verify` | `deploy-staging`, `verify-staging` | Despliega el stack en `docker-alumnos01` y comprueba `/` y las 5 APIs por HTTPS. |
 | `promote` | `promote-images` (x7) | Copia la misma imagen a `docker.io/fededlv/<servicio>:<sha>` (y `:<tag>` en un `v*`). Nunca `:latest`. |
 | `production` / `verify-production` | `deploy-production`, `verify-production` | Despliega por SSH en la EC2 y comprueba las 5 APIs por HTTPS y que el puerto `80` esté cerrado. |
