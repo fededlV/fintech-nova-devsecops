@@ -20,18 +20,18 @@
 
 Revisión realizada el 2026-11-06 sobre `docs/ESPECIFICACION.md`, `docs/PLAN.md` y el repositorio, antes de implementar el pipeline.
 
-**Estado de los 8 errores (2026-11-07): corregidos en la documentación; falta implementarlos y validarlos en la fase indicada.**
+**Estado de los 8 errores (2026-11-16): corregidos en la documentación e implementados.** La última columna indica dónde se validó cada uno.
 
-| Error | Documentación corregida | Implementación pendiente |
-|---|---|---|
-| **E-01** | `ESPECIFICACION.md` (I.2 y IV.4), `PLAN.md` (1.4) | `web/Dockerfile`, `web/entrypoint.sh` y configuración de NGINX |
-| **E-02** | `ESPECIFICACION.md` (I.2 y IV.1), `PLAN.md` (1.4 y 2.3) | `ApiTarjetas.csproj` y `packages.lock.json` |
-| **E-03** | `ESPECIFICACION.md` (IV.1 y V.1.A.2), `PLAN.md` (2.3) | Jobs `resolve-maven-deps` y `sca-dependencies` |
-| **E-04** | `ESPECIFICACION.md` (V.1.A.2), `PLAN.md` (0.6) | Job de diagnóstico de `.gitlab-ci.yml` |
-| **E-05** | `ESPECIFICACION.md` (IV.2), `ADR-003`, `PLAN.md` (2.2) | Job `scan-images` |
-| **E-06** | `ESPECIFICACION.md` (II.4, III.2, IV.3 y V.2.C), `ADR-005`, `CLAUDE.md`, `PLAN.md` (2.2 y 4.1) | Jobs `build-images` y `promote-images` |
-| **E-07** | `ESPECIFICACION.md` (V.1.A.5, V.1.C y V.2.C), `SEGURIDAD.md` (5.5), `CLAUDE.md`, `PLAN.md` (3.2 y 4.3) | Jobs `deploy-staging` y `deploy-production` |
-| **E-08** | `PLAN.md` (Ruta Incremental, orden de ejecución y 0.5), `ESPECIFICACION.md` (II.1, V.1.C y Preguntas abiertas §2.5), `ADR-001` | Crear y proteger `develop`, y reglas del pipeline |
+| Error | Documentación corregida | Implementación | Validación |
+|---|---|---|---|
+| **E-01** | `ESPECIFICACION.md` (I.2 y IV.4), `PLAN.md` (1.4) | `web/Dockerfile` con `USER nginx` (Tarea 1.4) | `iac-misconfig` en verde en `develop` y `main`; si se quita el `USER`, el pipeline 16984 queda en rojo (bitácora §43) |
+| **E-02** | `ESPECIFICACION.md` (I.2 y IV.1), `PLAN.md` (1.4 y 2.3) | `packages.lock.json` versionado en `api-tarjetas` (Tarea 1.4) | `sca-dependencies` en verde (Tarea 2.3, pipeline 16705) |
+| **E-03** | `ESPECIFICACION.md` (IV.1 y V.1.A.2), `PLAN.md` (2.3) | Jobs `resolve-maven-deps` y `sca-dependencies` con `--offline-scan` | `api-facturas/pom.xml`: 74 paquetes, igual que en modo online (2026-11-12) |
+| **E-04** | `ESPECIFICACION.md` (V.1.A.2), `PLAN.md` (0.6) | Job de diagnóstico de la Fase 0 | Pipeline de diagnóstico de `a8247d4` (bitácora §7) |
+| **E-05** | `ESPECIFICACION.md` (IV.2), `ADR-003`, `PLAN.md` (2.2) | `scan-images` con `--image-src remote`, `--java-db-repository` y `--skip-java-db-update` | `scan-images` x7 en verde (Tarea 2.2, pipeline 16570) |
+| **E-06** | `ESPECIFICACION.md` (II.4, III.2, IV.3 y V.2.C), `ADR-005`, `CLAUDE.md`, `PLAN.md` (2.2 y 4.1) | `build-images` reutiliza la candidata; `promote-images` no republica un `:<sha>` | Tag `v1.0.0`: mismo digest antes y después (bitácora §29-32) |
+| **E-07** | `ESPECIFICACION.md` (V.1.A.5, V.1.C y V.2.C), `SEGURIDAD.md` (5.5), `CLAUDE.md`, `PLAN.md` (3.2 y 4.3) | `DOCKER_CONFIG` por job y limpieza en `after_script` en `deploy-staging` y `deploy-production` | Fallo forzado de `pull` en staging (job 107153, bitácora §24) y en producción (job 111072, bitácora §37): 0 credenciales al terminar |
+| **E-08** | `PLAN.md` (Ruta Incremental, orden de ejecución y 0.5), `ESPECIFICACION.md` (II.1, V.1.C y Preguntas abiertas §2.5), `ADR-001` | Rama protegida `develop` y Etapas A y B | Etapa A en verde en `develop` (bitácora §13) |
 
 Tipos de evidencia:
 - **Comprobado:** se ejecutó la herramienta o se consultó la fuente.
@@ -111,3 +111,28 @@ Tipos de evidencia:
   - Ejecutar las tareas según la tabla "Orden de ejecución de las tareas" de `docs/PLAN.md`.
   - Usar `develop` como rama de integración protegida para probar el despliegue antes de `main` (decisión del equipo, 2026-11-07).
 - **Validación (Fases 2 y 3):** el corte vertical de la Etapa A termina en verde sin haber integrado cambios incompletos en `main`.
+
+---
+
+# Parte 2 — Errores encontrados durante la implementación
+
+Problemas reales que aparecieron al construir y ejecutar el pipeline, en orden cronológico. El detalle y los logs están en [`docs/evidencia/fase0-bitacora.md`](docs/evidencia/fase0-bitacora.md).
+
+| Id | Error | Causa | Corrección |
+|---|---|---|---|
+| **I-01** | GitLab rechaza `.gitlab-ci.yml` con `script config should be a string or a nested array of strings`, aunque `yamllint` lo da por válido (2026-11-07) | Una línea `- echo "RESULT: x"` contiene `: `, y YAML la interpreta como un mapa, no como un texto | Las líneas con `: ` van en bloques `- \|`; antes de cada push se valida con CI Lint de GitLab |
+| **I-02** | `deploy-staging` termina con `exit 1` sin imprimir nada (bitácora §12) | El runner usa `errexit` y `pipefail`; `df` falla sobre el directorio de Docker (`userns-remap`) y el shell corta antes del mensaje | Cada medición de disco queda protegida y registrada en el log, con fallback a `$HOME` |
+| **I-03** | `sast-semgrep` termina con `exit 2` sin mensaje de error | La imagen `semgrep/semgrep` define `SEMGREP_IN_DOCKER=1` y, sin un objetivo explícito, escanea `/src`, que en el runner está vacío | Los dos escaneos pasan `.` como objetivo (`880de22`) |
+| **I-04** | `build-images` hace pull anónimo de Docker Hub en `develop` (bitácora §18) | `DOCKERHUB_USER` y `DOCKERHUB_TOKEN_RO` tenían alcance `staging`, y `build-images` no declara entorno | Alcance cambiado a `*` en la UI de GitLab; verificado con dos `Login Succeeded` (bitácora §19) |
+| **I-05** | `db` queda sin bases de datos en staging y el healthcheck nunca pasa | El entrypoint de MariaDB espera 30 intentos (~48 s) al servidor temporal de inicialización; en la VM compartida no alcanza, el contenedor sale con `1` y al reiniciar saltea la inicialización | Espera ampliada a 180 intentos, con un control que hace fallar el build si cambia el bucle de la imagen base (merge `8031485`); reproducido en local con `--cpus 0.1` |
+| **I-06** | `scan-images [db]` en rojo sin cambios en `db` (bitácora §20) | La DB de Trivy incorporó `CVE-2026-53613` (`util-linux`) con parche; más tarde pasó lo mismo con `perl-DBI` | La etapa final de los 7 `Dockerfile` actualiza todo el SO y `SECURITY_PATCH_DATE` refresca esa capa a diario (`SEGURIDAD.md` §3.2 y §5.3) |
+| **I-07** | `scan-images [db]` en rojo por 14 `HIGH` de `krb5-libs` (pipeline 16761) | El parche existe en RHEL pero no en el repositorio de UBI, así que ninguna actualización lo instala | Excepción temporal atada al paquete exacto (`purls`), con vencimiento el 2026-11-27 (`SEGURIDAD.md` §5.1) |
+| **I-08** | `secret-detection` en rojo en el MR !55 (bitácora §35) | Un test escribía una clave PEM falsa con el encabezado literal | El encabezado se arma en ejecución; como Gitleaks revisa todo el historial, se reescribió el commit (`c63194f` → `2307c76`) |
+| **I-09** | Un despliegue fallido deja el `.env` de la EC2 con el tag nuevo (bitácora §38) | El job copia `.env` antes del `pull` | Sin impacto mientras nadie ejecute `docker compose` a mano. Mejora no implementada: reemplazar el directorio recién cuando el `pull` termina bien |
+| **I-10** | `deploy-production` no conecta por SSH en una sesión nueva del Sandbox, y el script de sesión responde `401` (bitácora §39) | `EC2_IP` tenía la IP de la sesión anterior y el token de la API de GitLab estaba revocado | Token nuevo y ejecución del script al inicio de cada sesión |
+| **I-11** | `scan-images [api-facturas]` en rojo por `context deadline exceeded` (pipeline 16963, bitácora §42) | Trivy descarga la Java DB dentro del escaneo y ese tiempo cuenta contra el timeout de 5 minutos; con 7 scans descargando a la vez no alcanzó | `TRIVY_TIMEOUT: 15m` en `scan-images` (MR !64) |
+
+## El error más interesante del sprint (I-05)
+
+El pipeline estaba en verde hasta `deploy-staging`, pero `db` quedaba vacía: sin las 5 bases y sin el usuario del healthcheck. No había ningún error en nuestro código. La imagen oficial de MariaDB arranca un servidor temporal para inicializar las bases y lo espera un tiempo fijo; en una VM compartida y cargada, ese tiempo no alcanzaba. El contenedor salía con error y, al reiniciarse por `restart: always`, encontraba el directorio de datos ya creado y salteaba la inicialización. **El impacto:** un reinicio "exitoso" dejaba la base inutilizable en silencio. Lo reprodujimos en local limitando la CPU a `0.1` y lo corregimos ampliando la espera, con un control en el build para enterarnos si la imagen base cambia ese bucle.
+
