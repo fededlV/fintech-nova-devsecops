@@ -290,7 +290,9 @@ Para las vulnerabilidades `unfixed` en librerías base de espacio de usuario (`g
 
 ### 5. Supply Chain (Labels OCI, SBOM CycloneDX y Firma de Imágenes)
 
-Fuera del camino mínimo: ver `docs/MEJORAS.md`.
+- **Labels:** los 7 `Dockerfile` declaran `LABEL com.fintechnova.grupo=grupo16` (`C-28`).
+- **SBOM CycloneDX (mejora M-01, `C-21`):** cada job `scan-images` genera `reports/sbom-<servicio>.cdx.json` con `trivy image --format cyclonedx` sobre la candidata, después del reporte y antes del gate, reutilizando la DB descargada por el mismo job. El job falla si el archivo falta, está vacío o no es CycloneDX. Diseño y criterios en `docs/MEJORAS.md` §2.
+- **Firma de imágenes (mejora M-03):** solo diseño, sin implementación en esta entrega. Ver `docs/MEJORAS.md` §4 y `docs/adr/ADR-008.md`.
 
 ---
 

@@ -12,9 +12,21 @@ Cada control cubre un riesgo distinto y corre en el pipeline de GitLab antes de 
 | Configuración insegura de contenedores | Trivy `config` + `scripts/validate-compose-policy.sh` | `aquasec/trivy:0.75.0` | `iac-misconfig`, `lint-yaml` | Trivy audita los 7 `Dockerfile` (por ejemplo, `DS-0002`); como no analiza `docker-compose.yml`, un script propio aplica las reglas del TP sobre el Compose. |
 | Dependencias vulnerables | Trivy `fs` | `aquasec/trivy:0.75.0` | `sca-dependencies` | Misma herramienta y misma política que el escaneo de imágenes, para `requirements.txt`, `package-lock.json`, `pom.xml`, `go.mod` y `packages.lock.json`. |
 | Vulnerabilidades en las imágenes | Trivy `image` | `aquasec/trivy:0.75.0` | `scan-images` | Distingue CVE con y sin parche (`--ignore-unfixed`) y permite excepciones con vencimiento (`.trivyignore.yaml`). Escanea desde el registry, no desde el daemon compartido. |
+| Inventario de componentes de cada imagen (SBOM) | Trivy `image --format cyclonedx` | `aquasec/trivy:0.75.0` | `scan-images` | Genera el SBOM CycloneDX de la candidata en el mismo job que la escanea, sin otra herramienta ni otra descarga de la imagen (mejora M-01, ver §1.1). |
 | Errores de sintaxis y estilo | Linters del stack y `yamllint` | `pipelinecomponents/yamllint:0.35.0` e imágenes oficiales de cada lenguaje | `lint-code`, `lint-yaml` | `flake8`, ESLint, `mvn test-compile`, `gofmt` + `go vet`, `dotnet format` + `dotnet build -warnaserror`. |
 
 Usar Trivy en tres frentes (imágenes, dependencias y configuración) deja una sola base de vulnerabilidades, un solo formato de excepciones y una sola versión que mantener. La versión `0.75.0` y las demás se verificaron en la Fase 0 (`docs/ESPECIFICACION.md` §1.4 y §5.1).
+
+### 1.1. Supply Chain: SBOM CycloneDX por Imagen (Mejora M-01)
+
+Cada job `scan-images` publica `reports/sbom-<servicio>.cdx.json`, el inventario de componentes (paquetes del sistema operativo y de cada lenguaje) de la imagen candidata `$CI_REGISTRY/<servicio>-grupo16:<sha>`, en formato CycloneDX JSON. Sirve para responder ante un CVE nuevo qué imágenes contienen la librería afectada sin volver a escanear.
+
+- **Solo inventario:** con `--format cyclonedx`, Trivy no busca vulnerabilidades; esas siguen en `reports/trivy-image-<servicio>.json` y en el gate.
+- **Control:** si el archivo falta, está vacío o no declara `"bomFormat": "CycloneDX"`, el job falla. No hay `allow_failure`.
+- **Alcance:** describe la candidata del registry del laboratorio. En `db` y `api-clientes` el digest del manifiesto publicado en Docker Hub difiere del de la candidata, pero el `ImageID` y las capas son idénticos (`docs/MEJORAS.md` §7.2), así que el inventario es el mismo.
+- **Retención:** 30 días, como el resto de los artifacts de `scan-images`.
+
+Diseño y criterios de aceptación en [`docs/MEJORAS.md`](docs/MEJORAS.md) §2.
 
 ## 2. Matriz de Políticas del Pipeline ante Vulnerabilidades (Escalas Nativas)
 

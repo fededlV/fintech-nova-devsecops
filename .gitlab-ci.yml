@@ -426,6 +426,18 @@ scan-images:
         --java-db-repository public.ecr.aws/aquasecurity/trivy-java-db \
         --exit-code 0 --format json --output "reports/trivy-image-${SERVICE}.json" "$IMAGE"
     - trivy convert --format table --output "reports/trivy-image-${SERVICE}.txt" "reports/trivy-image-${SERVICE}.json"
+    # M-01 (docs/MEJORAS.md section 2): CycloneDX SBOM of the candidate. With
+    # this format Trivy only lists components (no vulnerability scan) and
+    # reuses the Java DB the previous scan left in TRIVY_CACHE_DIR.
+    - |
+      sbom="reports/sbom-${SERVICE}.cdx.json"
+      trivy image --image-src remote --skip-db-update --skip-java-db-update \
+        --format cyclonedx --output "$sbom" "$IMAGE"
+      if [ ! -s "$sbom" ] || ! grep -q '"bomFormat" *: *"CycloneDX"' "$sbom"; then
+        echo "ERROR: $sbom is missing, empty or not a CycloneDX document"
+        exit 1
+      fi
+      echo "INFO: SBOM written to $sbom"
     - |
       trivy image --image-src remote --skip-db-update --skip-java-db-update \
         --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore.yaml \
