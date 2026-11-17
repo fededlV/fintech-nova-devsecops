@@ -1,7 +1,7 @@
 # Plan Operativo de Mejoras Opcionales — TP Parte 2 (Grupo 16 — FinTech Nova)
 
 > [!IMPORTANT]
-> **Estado:** `Borrador` — pendiente de revisión y aprobación del equipo.
+> **Estado:** `Aprobado` — Fase M0 (`M0.1` a `M0.5`) completada y decisiones `D-01` a `D-04` cerradas.
 > **Fuente normativa:** [`docs/MEJORAS.md`](MEJORAS.md). Las convenciones de responsables (`[CC]`, `[YO]`, `[CC→YO]`) y las reglas de avance son las de [`docs/PLAN.md`](PLAN.md).
 >
 > **Reglas de avance propias de las mejoras:**
@@ -60,7 +60,7 @@
   - **Pasos:** revisar en GitLab LabSys (Settings → CI/CD → Variables y Runners) si las variables que usa `deploy-staging` están marcadas como `Protected` y si el runner `ssh-docker-alumnos01` acepta ramas no protegidas.
   - **Criterio de cumplimiento verificable:** respuesta registrada en `docs/MEJORAS.md` §7.4 (runner `ssh-docker-alumnos01` con `access_level: not_protected`, pero las 4 variables con `scope=staging` tienen `protected: true`; `test/dast-gate-block` se protege temporalmente durante M2.3 o se valida en `develop` con MR de reversión inmediata).
 
-- [ ] **Tarea M0.5 — Aprobación de las decisiones D-01 a D-04**
+- [x] **Tarea M0.5 — Aprobación de las decisiones D-01 a D-04**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/MEJORAS.md` §6
   - **Criterio de cumplimiento verificable:** las 4 decisiones figuran como `Cerrada` con su resolución, y el estado de `docs/MEJORAS.md` y de este plan pasa a `Aprobado`.
@@ -145,7 +145,7 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 
 | Fase | Estado | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Observaciones |
 |---|---|---|---|---|
-| **M0 — Verificaciones previas** | `En curso` | `M0.4` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.4` verificadas en `docs/MEJORAS.md` §7; resta `M0.5` (cerrar `D-01`–`D-04` y pasar a `Aprobado`) |
+| **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Pendiente` | — | — | Puerta P1: martes 2026-11-17, 20:00 |
 | **M2 — DAST** | `Pendiente` | — | — | Puerta P2: miércoles 2026-11-18, 12:00 |
 | **M3 — Cosign (diseño)** | `Pendiente` | — | — | Implementación posterior a la entrega |

@@ -1,7 +1,7 @@
 # Especificación de Mejoras Opcionales (Fuera del Camino Mínimo) — TP Parte 2 (Grupo 16 — FinTech Nova)
 
 > [!IMPORTANT]
-> **Estado:** `Borrador` — pendiente de revisión y aprobación del equipo. Ninguna mejora se implementa hasta que su sección figure como `Aprobada`.
+> **Estado:** `Aprobado` — verificado empíricamente en Fase M0 (§7) y aprobado por el equipo en `M0.5`.
 > **Relación con el camino mínimo:** este documento es el destino de las referencias `Fuera del camino mínimo: ver docs/MEJORAS.md` de [`docs/ESPECIFICACION.md`](ESPECIFICACION.md) (Parte I.2, Parte IV.1, Parte IV.5 y Parte V.2.B). No modifica ninguna regla del camino mínimo: todas las reglas no negociables de [`CLAUDE.md`](../CLAUDE.md) §2 siguen vigentes (en particular, ningún job nuevo usa `allow_failure: true`).
 > **Plan operativo:** [`docs/PLAN-MEJORAS.md`](PLAN-MEJORAS.md).
 > **Restricción de calendario:** la entrega es el **jueves 2026-11-19**. La Fase 6 (Sprint Demo) de [`docs/PLAN.md`](PLAN.md) tiene prioridad sobre cualquier mejora.
@@ -101,7 +101,7 @@ Ejecutar un análisis dinámico **pasivo** (ZAP Baseline Scan) contra el stack d
 
 Situación actual verificada en M0.3 (§7.3): [`web/nginx/nginx.conf`](../web/nginx/nginx.conf) solo define `server_tokens off;` y **no envía headers de seguridad**. El baseline sobre `:8c87f4ce` evaluó 68 reglas: 59 en `PASS` (incluida `10036`) y 9 en `WARN-NEW` (`10020`, `10021`, `10035`, `10038`, `10063`, `90004`, `10015`, `10049` y `10109`).
 
-Propuesta (pendiente de aprobación):
+Política aprobada (`D-01`):
 
 | Regla ZAP (ID) | Acción | Remediación en `nginx.conf` |
 |---|---|---|
@@ -191,14 +191,14 @@ Firmar en `promote-images` cada imagen publicada en Docker Hub y verificar la fi
 
 ---
 
-## 6. Decisiones Pendientes
+## 6. Decisiones de Diseño (Cerradas en M0.5)
 
-| ID | Pregunta | Recomendación | Estado |
+| ID | Pregunta | Resolución Aprobada | Estado |
 |---|---|---|---|
-| D-01 | ¿Qué reglas de ZAP bloquean (`FAIL`)? | Tabla de la Sección 3.3: 4 headers en `FAIL` corregidos en `nginx.conf`, CSP en `WARN` | Abierta |
-| D-02 | ¿DAST bloquea la promoción a producción? | Sí: `promote-images` con `needs: [dast-staging]`, coherente con "sin fallas blandas" | Abierta |
-| D-03 | ¿Cosign sube la firma a Rekor público? | A decidir en `ADR-008` | Abierta |
-| D-04 | ¿Se presenta M-03 en la demo? | Sí, como "próximo paso" con su diseño, sin implementación | Abierta |
+| D-01 | ¿Qué reglas de ZAP bloquean (`FAIL`)? | Tabla de la Sección 3.3: `10020`, `10021`, `10035` y `10036` en `FAIL` (3 headers agregados en `nginx.conf` + `server_tokens off;`), `10038` (CSP) y resto en `WARN` | `Cerrada` |
+| D-02 | ¿DAST bloquea la promoción a producción? | Sí: `promote-images` con `needs: [verify-staging, dast-staging]`, coherente con "sin fallas blandas" | `Cerrada` |
+| D-03 | ¿Cosign sube la firma a Rekor público? | No en el diseño inicial (`--tlog-upload=false` y verificación con `--insecure-ignore-tlog=true` para no publicar metadatos en el log público ni sumar otra dependencia externa); queda formalizado en `docs/adr/ADR-008.md` | `Cerrada` |
+| D-04 | ¿Se presenta M-03 en la demo? | Sí, como "próximo paso" con su diseño en `ADR-008` y riesgos `R-01` a `R-04`, sin implementación en el pipeline de esta entrega | `Cerrada` |
 
 ---
 
