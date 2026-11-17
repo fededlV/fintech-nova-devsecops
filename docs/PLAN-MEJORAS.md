@@ -69,7 +69,7 @@
 
 ## Fase M1: SBOM CycloneDX (M-01)
 
-- [ ] **Tarea M1.1 — Generación del SBOM en `scan-images`**
+- [x] **Tarea M1.1 — Generación del SBOM en `scan-images`**
   - **Responsable:** `[CC]`
   - **Rama:** `feat/mejora-m01-sbom` desde `develop`
   - **Referencia:** `docs/MEJORAS.md` §2.2 y §2.4
@@ -79,7 +79,7 @@
     3. Actualizar `ESPECIFICACION.md` Parte IV.5, `SEGURIDAD.md` y `README.md` en el mismo commit.
   - **Criterio de cumplimiento verificable:** pipeline del MR con los 7 `scan-images` en verde y los 7 SBOM en los artifacts (M-01.1).
 
-- [ ] **Tarea M1.2 — Validación de los SBOM en `develop` y evidencia**
+- [x] **Tarea M1.2 — Validación de los SBOM en `develop` y evidencia**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/MEJORAS.md` §2.3
   - **Pasos:** `[YO]` mergea el MR y descarga los artifacts del pipeline de `develop`; `[CC]` verifica M-01.2 a M-01.5 y registra la evidencia en `docs/evidencia/mejoras/m01-sbom/README.md`.
@@ -146,6 +146,6 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 | Fase | Estado | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Observaciones |
 |---|---|---|---|---|
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
-| **M1 — SBOM** | `Pendiente` | — | — | Puerta P1: martes 2026-11-17, 20:00 |
+| **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
 | **M2 — DAST** | `Pendiente` | — | — | Puerta P2: miércoles 2026-11-18, 12:00 |
 | **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |
