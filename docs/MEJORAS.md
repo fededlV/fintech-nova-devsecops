@@ -46,10 +46,10 @@ Generar, en cada pipeline que construye candidatas, un SBOM en formato **Cyclone
   trivy image --image-src remote --skip-db-update --skip-java-db-update \
     --format cyclonedx --output "reports/sbom-${SERVICE}.cdx.json" "$IMAGE"
   ```
-- **Contenido:** solo inventario de componentes (paquetes del SO y de cada lenguaje). Las vulnerabilidades ya quedan en `reports/trivy-image-<svc>.json`; no se duplican en el SBOM. `[VERIFICAR en M0.1]`: confirmar que en Trivy `0.75.0` `--format cyclonedx` sobre `trivy image` no incluye vulnerabilidades por defecto y no requiere la DB.
+- **Contenido:** solo inventario de componentes (paquetes del SO y de cada lenguaje). Las vulnerabilidades ya quedan en `reports/trivy-image-<svc>.json`; no se duplican en el SBOM. Verificado en M0.1 (§7.1): en Trivy `0.75.0`, `--format cyclonedx` deshabilita el escaneo de vulnerabilidades por defecto (`.vulnerabilities = []`, `specVersion = "1.7"`) y reutiliza `TRIVY_CACHE_DIR` (incluyendo `trivy-java-db` para `api-facturas`) descargado en el paso previo del mismo job `scan-images`, sumando entre `2.25 s` y `7.42 s` por servicio.
 - **Comprobación mínima en el job:** el archivo existe, no está vacío y contiene `"bomFormat": "CycloneDX"`; si no, el job falla (`exit 1`). No hay `allow_failure`.
 - **Retención:** la misma de `scan-images` (`expire_in: 30 days`, `when: always`).
-- **Trazabilidad con Docker Hub:** el SBOM describe la candidata `$CI_REGISTRY/<svc>-grupo16:<sha>`. Para que valga también para `docker.io/fededlv/<svc>:<sha>`, ambos digests deben coincidir. `[VERIFICAR en M0.2]`: comparar el digest de la candidata y el de la imagen promovida (el `pull`/`tag`/`push` de `promote-images` por el daemon puede o no preservar el digest del manifiesto).
+- **Trazabilidad con Docker Hub:** el SBOM se documenta como **SBOM de la imagen candidata (`$CI_REGISTRY/<svc>-grupo16:<sha>`)**. Según la verificación de M0.2 (§7.2) sobre `:8c87f4ce`, el digest del manifiesto coincide en 5 de los 7 servicios y difiere en `db` y `api-clientes` porque el `docker pull`/`tag`/`push` a través del daemon re-serializa el manifiesto v2; sin embargo, el `ImageID` (`ConfigDigest`), los `DiffIDs` de todas las capas y el inventario de paquetes son idénticos en los 7 servicios.
 
 ### 2.3. Criterios de Aceptación
 
@@ -58,7 +58,7 @@ Generar, en cada pipeline que construye candidatas, un SBOM en formato **Cyclone
 | M-01.1 | En un pipeline de `develop` o `main`, los 7 jobs `scan-images` terminan en verde y cada uno publica `reports/sbom-<svc>.cdx.json`. |
 | M-01.2 | Cada SBOM es JSON válido con `bomFormat = "CycloneDX"` y una lista `components` no vacía (`jq '.components \| length'` > 0, verificado en local sobre los artifacts descargados). |
 | M-01.3 | El SBOM de `api-facturas` incluye componentes Maven (`purl` que empieza con `pkg:maven/`) y el de `db` incluye paquetes `pkg:rpm/`. |
-| M-01.4 | La duración de `scan-images` no aumenta más de 60 s por servicio respecto del pipeline 16993 `[VERIFICAR la duración base en M0.1]`. |
+| M-01.4 | La duración de `scan-images` no aumenta más de 60 s por servicio respecto del pipeline 16993 (base verificada en M0.1: `300.56 s` a `378.27 s`, ver §7.1). |
 | M-01.5 | El gate de `scan-images` no cambia: el control en rojo de la tarea 5.3 sigue bloqueando igual. |
 
 ### 2.4. Documentación a Actualizar en el Mismo Commit
@@ -79,39 +79,42 @@ Ejecutar un análisis dinámico **pasivo** (ZAP Baseline Scan) contra el stack d
 
 - **Job nuevo:** `dast-staging`, stage `verify`, `needs: [verify-staging]`, mismas reglas que Staging (`*staging-rules`: `main`, `develop` y tags `v*`; nunca en MR).
 - **Runner:** `runner-without-dind` (el mismo de `verify-staging`, que ya resuelve y alcanza `docker-alumnos01:$WEB_HTTPS_PORT`).
-- **Imagen:** `zaproxy/zap-stable:<versión>` desde Docker Hub (registry ya alcanzable desde el laboratorio). La versión exacta se fija en M0.1 `[VERIFICAR versión vigente y tamaño de la imagen]`. No se usa `:latest` ni `:stable` sin versión (`C-35`).
+- **Imagen:** `zaproxy/zap-stable:2.17.0` desde Docker Hub (publicada el `2026-11-03`, tamaño comprimido `1146.77 MB` en `linux/amd64`; ver §7.1). No se usa `:latest` ni `:stable` sin versión (`C-35`).
 - **Solo Staging, nunca Producción:** la EC2 del Sandbox de AWS no se escanea (evita tráfico de ataque simulado en AWS y el riesgo de la sesión de 2 h).
 - **Modo:** `zap-baseline.py` (spider + reglas pasivas, sin ataques activos), con un tiempo de spider acotado (`-m 1`, 1 minuto) para no cargar la VM compartida.
 - **Comando propuesto:**
   ```sh
-  mkdir -p /zap/wrk
+  mkdir -p /zap/wrk "$CI_PROJECT_DIR/reports"
+  cp "$CI_PROJECT_DIR/zap-rules.tsv" /zap/wrk/zap-rules.tsv
   zap-baseline.py -t "https://docker-alumnos01:$WEB_HTTPS_PORT" \
     -c zap-rules.tsv -I -m 1 \
     -r zap-report.html -J zap-report.json
   cp /zap/wrk/zap-report.* "$CI_PROJECT_DIR/reports/"
   ```
-  - `-c zap-rules.tsv`: archivo versionado en la raíz del repositorio con la acción por regla (`IGNORE`, `INFO`, `WARN`, `FAIL`).
+  - `-c zap-rules.tsv`: archivo versionado en la raíz del repositorio con la acción por regla (`IGNORE`, `INFO`, `WARN`, `FAIL`). En Docker, `zap-baseline.py` resuelve `-c`, `-r` y `-J` dentro de `/zap/wrk/`, por lo que se copia `zap-rules.tsv` a `/zap/wrk/` antes de ejecutar el escaneo y luego se copian los reportes a `$CI_PROJECT_DIR/reports/`.
   - `-I`: los `WARN` no fallan el job; **solo los `FAIL` bloquean**. Esto no es una falla blanda: la política de qué bloquea queda explícita y versionada en `zap-rules.tsv`.
-  - `[VERIFICAR en M0.3]`: códigos de salida de `zap-baseline.py` (esperado: `0` sin hallazgos bloqueantes, `1` con algún `FAIL`, `3` error de ejecución), permisos de escritura en `/zap/wrk` dentro del job de GitLab y tolerancia al certificado autofirmado de Staging.
+  - Verificado en M0.3 (§7.3): `zap-baseline.py` devuelve `0` sin hallazgos `FAIL` (con `-I`), `1` con al menos un `FAIL`, `2` con `WARN` sin `-I` y `3` ante error de uso; el usuario del contenedor (`uid=1000(zap)`) tiene permisos de escritura sobre `/zap/wrk` y acepta certificados TLS autofirmados sin flags adicionales.
 - **Bloqueo de la promoción:** `promote-images` agrega `dast-staging` a sus `needs:`. Si DAST falla, no se publica en Docker Hub ni se despliega en producción (decisión **D-02**).
 - **Artifacts:** `reports/zap-report.html` y `reports/zap-report.json`, `when: always`, `expire_in: 30 days`.
 
 ### 3.3. Política de Reglas (Decisión D-01)
 
-Situación actual verificada: [`web/nginx/nginx.conf`](../web/nginx/nginx.conf) solo define `server_tokens off;` y **no envía headers de seguridad**. Un baseline sobre el estado actual va a reportar, como mínimo, la ausencia de `X-Content-Type-Options`, de protección anti-clickjacking, de `Content-Security-Policy` y de `Strict-Transport-Security` `[VERIFICAR la lista exacta en M0.3]`.
+Situación actual verificada en M0.3 (§7.3): [`web/nginx/nginx.conf`](../web/nginx/nginx.conf) solo define `server_tokens off;` y **no envía headers de seguridad**. El baseline sobre `:8c87f4ce` evaluó 68 reglas: 59 en `PASS` (incluida `10036`) y 9 en `WARN-NEW` (`10020`, `10021`, `10035`, `10038`, `10063`, `90004`, `10015`, `10049` y `10109`).
 
 Propuesta (pendiente de aprobación):
 
 | Regla ZAP (ID) | Acción | Remediación en `nginx.conf` |
 |---|---|---|
 | `10021` X-Content-Type-Options Header Missing | `FAIL` | `add_header X-Content-Type-Options "nosniff" always;` |
-| `10020` Anti-clickjacking Header | `FAIL` | `add_header X-Frame-Options "DENY" always;` |
-| `10035` Strict-Transport-Security Header Not Set | `FAIL` | `add_header Strict-Transport-Security "max-age=31536000" always;` |
-| `10036` Server Leaks Version Information | `FAIL` | Ya cubierto por `server_tokens off;` |
-| `10038` Content Security Policy Header Not Set | `WARN` | Fuera de esta entrega: una CSP mal ajustada rompe la SPA y requiere pruebas funcionales. Se documenta como riesgo aceptado temporal. |
+| `10020` Missing Anti-clickjacking Header | `FAIL` | `add_header X-Frame-Options "DENY" always;` |
+| `10035` Strict-Transport-Security Header Not Set | `FAIL` | `add_header Strict-Transport-Security "max-age=86400" always;` (1 día; ver nota sobre HSTS) |
+| `10036` HTTP Server Response Header | `FAIL` | Ya cubierto por `server_tokens off;` (da `PASS` en `:8c87f4ce`) |
+| `10038` Content Security Policy (CSP) Header Not Set | `WARN` | Fuera de esta entrega: una CSP mal ajustada rompe la SPA y requiere pruebas funcionales. Se documenta como riesgo aceptado temporal. |
 | Resto de reglas | `WARN` (por defecto) | Se revisan en el reporte; no bloquean. |
 
-Los IDs de regla se confirman en M0.3 generando el archivo base con `zap-baseline.py -g zap-rules.tsv` `[VERIFICAR]`.
+**Nota sobre HSTS y certificado autofirmado:** los navegadores ignoran `Strict-Transport-Security` recibido sobre una conexión con error de certificado (RFC 6797 §8.1), por lo que hoy no tiene efecto en Staging ni en Producción. Pero si un integrante instala el certificado de Staging como confiable, el host `docker-alumnos01` queda forzado a HTTPS durante todo el `max-age`. Por eso se usa `max-age=86400` (1 día) en lugar de 1 año. La prueba de M0.3 usó `max-age=31536000`; M2.1 repite el baseline con `86400` y confirma que `10035` sigue en `PASS`. Producción se accede por IP, y los navegadores no aplican HSTS a IPs (RFC 6797 §8.1.1).
+
+Los IDs de regla fueron confirmados en M0.3 generando el archivo base con `zap-baseline.py -t <target> -g zap-rules.tsv` (71 reglas pasivas; ver §7.3).
 
 **Por qué agregar headers y no solo marcar reglas como `FAIL`:** un gate que nunca puede fallar no controla nada, y uno que falla siempre bloquea la entrega. Marcar como `FAIL` reglas que hoy se incumplen, y corregirlas en el mismo cambio, deja un gate real y en verde.
 
@@ -123,9 +126,9 @@ Los IDs de regla se confirman en M0.3 generando el archivo base con `zap-baselin
 |---|---|
 | M-02.1 | En un pipeline de `develop`, `dast-staging` corre después de `verify-staging`, termina en verde y publica `zap-report.html` y `zap-report.json`. |
 | M-02.2 | El reporte JSON no contiene alertas de las reglas marcadas `FAIL` en `zap-rules.tsv`. |
-| M-02.3 | **Control en rojo:** una rama descartable (`test/dast-gate-block`, sin mergear) quita `X-Content-Type-Options` de `nginx.conf` y, solo en esa rama, extiende las reglas de Staging y de `promote-images` a sí misma (mismo recurso que las ramas de prueba de la tarea 5.2). Resultado esperado: `dast-staging` en rojo y `promote-images` en `skipped`; como `promote-images` nunca arranca, el token protegido de Docker Hub no se usa. Después se relanza el pipeline de `develop` para restaurar Staging. `[VERIFICAR en M0.4]`: que `deploy-staging` pueda correr desde una rama no protegida (variables de Staging sin `Protected` y runner `ssh-docker-alumnos01` disponible para ramas no protegidas). |
+| M-02.3 | **Control en rojo:** una rama descartable (`test/dast-gate-block`, sin mergear) quita `X-Content-Type-Options` de `nginx.conf` y, solo en esa rama: (a) extiende las reglas de Staging a sí misma (mismo recurso que las ramas de prueba de la tarea 5.2) y (b) reemplaza `promote-images` por una **simulación** con los mismos `needs:` y la misma matriz, cuyo `script:` es solo `echo "DRY-RUN: promote-images no publica desde ramas de prueba"`, sin `docker login` ni referencias a `DOCKERHUB_*`. Resultado esperado: `dast-staging` en rojo y `promote-images` (simulado) en `skipped`. Después se relanza el pipeline de `develop` para restaurar Staging. Verificado en M0.4 (§7.4): las 4 variables con `scope=staging` tienen `protected: true`, por lo que `test/dast-gate-block` debe marcarse temporalmente como rama protegida. **Por qué la simulación es obligatoria:** una rama protegida recibe todas las variables protegidas, incluida `DOCKERHUB_TOKEN_RW`; si `dast-staging` pasara por error (por ejemplo, una regla mal configurada), un `promote-images` real publicaría en `docker.io/fededlv` la imagen de un commit sin mergear. |
 | M-02.4 | Los headers agregados se observan con `curl -kI https://docker-alumnos01:$WEB_HTTPS_PORT/` y `verify-staging` / `verify-production` siguen en verde (la SPA y las 5 APIs responden `200`). |
-| M-02.5 | Duración de `dast-staging` menor a 5 minutos `[VERIFICAR en M0.3]`. |
+| M-02.5 | Duración de `dast-staging` menor a 5 minutos **sin contar la descarga de la imagen** (verificado en local en M0.3 con la imagen ya descargada: `40.44 s` a `45.41 s`, ver §7.3). La primera descarga de `zaproxy/zap-stable:2.17.0` (`1146.77 MB` comprimido) en `runner-without-dind` no se midió en M0: se mide en M2.2 y se registra por separado (tiempo de `Pulling docker image` del log del job). |
 
 ### 3.5. Documentación a Actualizar en el Mismo Commit
 
@@ -143,15 +146,15 @@ Firmar en `promote-images` cada imagen publicada en Docker Hub y verificar la fi
 
 ### 4.2. Diseño Propuesto (a formalizar en `docs/adr/ADR-008.md`)
 
-- **Modo de firma:** con par de claves (`cosign generate-key-pair`), no *keyless*: el modo keyless requiere un proveedor OIDC confiable por Sigstore, y LabSys es una instancia de GitLab propia `[VERIFICAR]`.
+- **Modo de firma:** con par de claves (`cosign generate-key-pair`), no *keyless*: el modo keyless requiere un proveedor OIDC público confiable para Fulcio (`https://oauth2.sigstore.dev/auth`), y `labsys.frc.utn.edu.ar/gitlab` es una instancia privada de la cátedra (verificado en M0.1, §7.1).
 - **Gestión de claves (`[YO]`, `CLAUDE.md` §4):**
   - Un integrante genera el par en su máquina. La clave privada nunca pasa por el repositorio, por imágenes ni por el agente.
   - `COSIGN_PRIVATE_KEY`: variable de GitLab tipo `File`, `Protected`, alcance `*`.
   - `COSIGN_PASSWORD`: variable `Masked` y `Protected`.
   - `cosign.pub`: clave pública versionada en la raíz del repositorio (no es secreto).
-- **Firma (en `promote-images`):** después de publicar `:<sha>`, obtener su digest y firmar por digest: `cosign sign --yes --key "$COSIGN_PRIVATE_KEY" docker.io/fededlv/<svc>@sha256:<digest>`. Como el tag `:v*` se crea del lado del servidor con el mismo digest, hereda la firma.
+- **Firma (en `promote-images`):** después de publicar `:<sha>` en Docker Hub, obtener el digest publicado y firmar por digest: `cosign sign --yes --key "$COSIGN_PRIVATE_KEY" docker.io/fededlv/<svc>@sha256:<digest>` (necesario porque el digest de manifiesto difiere del de `$CI_REGISTRY` en 2 de los 7 servicios; ver §7.2). Como el tag `:v*` se crea del lado del servidor con el mismo digest, hereda la firma.
 - **Verificación (en `deploy-production`):** antes del primer `ssh`, `cosign verify --key cosign.pub docker.io/fededlv/<svc>:$CI_COMMIT_SHORT_SHA` para los 7 servicios; si alguna falla, `exit 1` sin tocar la EC2.
-- **Imagen del job:** `gcr.io/projectsigstore/cosign` es *distroless* (sin shell), por lo que no sirve como imagen de un job con `script:`. Alternativa: instalar el binario fijado por versión y verificado por `sha256` en `alpine:3.24` `[VERIFICAR versión vigente (v2 o v3) y alcance de github.com desde el runner en M0.1]`.
+- **Imagen del job:** `gcr.io/projectsigstore/cosign` es *distroless* (sin shell), por lo que no sirve como imagen de un job con `script:`. Alternativa: instalar el binario `cosign-linux-amd64` fijado por versión (`v2.6.5`, `sha256:c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644`; o `v3.1.4`, `sha256:424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa`; ver §7.1) en `alpine:3.24`.
 
 ### 4.3. Decisiones y Riesgos Abiertos
 
@@ -160,7 +163,7 @@ Firmar en `promote-images` cada imagen publicada en Docker Hub y verificar la fi
 | D-03 | Transparency log (Rekor público) | Subir la firma a Rekor es la práctica estándar, pero publica una entrada pública con el nombre de la imagen y agrega una dependencia externa al pipeline. La alternativa (`--tlog-upload=false` y verificación con `--insecure-ignore-tlog=true`) es autocontenida pero menos auditable. |
 | R-01 | Rollback a releases sin firma | El Rollback de GitLab Environments relanza el `deploy-production` **del pipeline viejo, con su `.gitlab-ci.yml` de ese commit** (`ESPECIFICACION.md` Parte V.2.D). Un rollback a un commit anterior a M-03 no verifica firmas. Un rollback a un commit posterior sí. Se documenta como limitación conocida. |
 | R-02 | Tag frente a digest | `docker-compose.yml` despliega por tag (`:<sha>`). Entre `cosign verify` y `docker compose pull` el tag podría cambiar. El riesgo queda acotado por la regla "un SHA, una imagen" (`CLAUDE.md` §2.7) y `promote-images` nunca sobrescribe un `:<sha>` existente. La mitigación completa (desplegar por digest) cambia el contrato de `docker-compose.yml` y queda fuera de alcance. |
-| R-03 | Tags de firma en Docker Hub | Cosign v2 guarda la firma como tag `sha256-<digest>.sig` en el mismo repositorio. Eso aparece en la lista de tags de `docker.io/fededlv/<svc>`, y la evidencia de "sin `:latest`" debe aclararlo `[VERIFICAR comportamiento de la versión elegida: tag .sig u OCI referrers]`. |
+| R-03 | Tags de firma en Docker Hub | Verificado en M0.1 (§7.1): Cosign `v2.6.5` guarda la firma por defecto como tag `sha256-<digest>.sig` (`--registry-referrers-mode=legacy`), mientras que Cosign `v3.1.4` empaqueta en Sigstore Bundle usando OCI 1.1 referrers o fallback `sha256-<digest>`. En ambos casos aparece un artefacto asociado en `docker.io/fededlv/<svc>`, y la evidencia de "sin `:latest`" debe aclararlo en `ADR-008`. |
 | R-04 | Reejecución de `promote-images` | Firmar dos veces el mismo digest agrega una segunda firma. Se debe verificar antes de firmar o aceptar firmas duplicadas. |
 
 ### 4.4. Criterios de Aceptación (para la implementación posterior)
@@ -201,4 +204,74 @@ Firmar en `promote-images` cada imagen publicada en Docker Hub y verificar la fi
 
 ## 7. Verificaciones de M0
 
-Sección a completar con la evidencia de las tareas M0.1 a M0.4 de [`docs/PLAN-MEJORAS.md`](PLAN-MEJORAS.md). Cada marcador `[VERIFICAR en M0.x]` de este documento se resuelve acá y se elimina de su sección de origen.
+Evidencia empírica ejecutada el `2026-11-16` sobre las imágenes `:8c87f4ce` (pipeline `16993` en `main`) y la API de GitLab LabSys (`projects/24777`), correspondiente a las tareas M0.1 a M0.4 de [`docs/PLAN-MEJORAS.md`](PLAN-MEJORAS.md).
+
+### 7.1. M0.1 — Versiones, Trivy CycloneDX y Duración Base de `scan-images`
+
+#### Versiones Fijadas de Herramientas
+
+| Herramienta | Imagen / Artefacto Fijado | Fecha de Publicación | Digest / Checksum (`linux/amd64`) | Tamaño / Observaciones |
+|---|---|---|---|---|
+| **Trivy (SBOM)** | `aquasec/trivy:0.75.0` | Ya fijada en `$TRIVY_IMAGE_TAG` | Fijado en Fase 0 | `--format cyclonedx` genera CycloneDX `1.7` con `.vulnerabilities = []` |
+| **OWASP ZAP** | `zaproxy/zap-stable:2.17.0` | `2026-11-03T12:34:20Z` | Índice: `sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af`<br>`amd64`: `sha256:c2d63bbb2d907a5c5257914fb20e26e969c92b25f265def7f89f08203f912882` | `1146.77 MB` comprimido (`1,202,475,445` bytes) |
+| **Cosign (v2)** | `cosign-linux-amd64` `v2.6.5` | `2026-08-06T00:49:03Z` | `sha256:c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644` | Por defecto `--registry-referrers-mode=legacy` (tag `sha256-<digest>.sig`) |
+| **Cosign (v3)** | `cosign-linux-amd64` `v3.1.4` | `2026-10-20T18:27:42Z` | `sha256:424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa` | Formato Sigstore Bundle (OCI 1.1 referrers / fallback `sha256-<digest>`) |
+
+#### Comportamiento de `aquasec/trivy:0.75.0` (`--format cyclonedx`) y Duración Base en Pipeline `16993`
+
+- `--format cyclonedx` desactiva por defecto el escaneo de vulnerabilidades (`INFO "--format cyclonedx" disables security scanning`).
+- Las 6 imágenes sin JARs no requieren ninguna base de datos; `api-facturas` requiere `trivy-java-db` en `TRIVY_CACHE_DIR` para resolver los GAV `pkg:maven/` dentro del fat JAR de Spring Boot. Como el comando SBOM corre en `scan-images` inmediatamente después del paso de escaneo de vulnerabilidades, `TRIVY_CACHE_DIR=/tmp/trivy-cache` ya contiene `trivy-java-db` y el SBOM se genera en `2.25 s` a `7.42 s` sin acceso adicional a bases de datos.
+
+| Servicio | Job ID (`16993`) | Duración Base `16993` | Límite M-01.4 (`+60 s`) | `.components \| length` | `.vulnerabilities \| length` | Prefijos `purl` verificados (`:8c87f4ce`) | Tiempo SBOM (con `TRIVY_CACHE_DIR`) |
+|---|---:|---:|---:|---:|---:|---|---:|
+| `web` | `113486` | `332.50 s` | `392.50 s` | 73 | 0 | `pkg:apk` (72) + 1 OS | `3.50 s` |
+| `db` | `113487` | `300.56 s` | `360.56 s` | 233 | 0 | `pkg:rpm` (232) + 1 OS (Red Hat UBI 9) | `7.42 s` |
+| `api-clientes` | `113488` | `335.84 s` | `395.84 s` | 100 | 0 | `pkg:deb` (87), `pkg:pypi` (12) + 1 OS | `3.71 s` |
+| `api-pagos` | `113489` | `337.27 s` | `397.27 s` | 101 | 0 | `pkg:apk` (19), `pkg:npm` (81) + 1 OS | `5.31 s` |
+| `api-facturas` | `113490` | `378.27 s` | `438.27 s` | 141 | 0 | `pkg:apk` (73), `pkg:maven` (67) + 1 OS | `2.43 s` |
+| `api-transacciones` | `113491` | `334.67 s` | `394.67 s` | 23 | 0 | `pkg:apk` (17), `pkg:golang` (4) + 1 OS + 1 app | `2.25 s` |
+| `api-tarjetas` | `113492` | `334.84 s` | `394.84 s` | 105 | 0 | `pkg:deb` (97), `pkg:nuget` (4) + 1 OS + 3 app | `5.09 s` |
+
+### 7.2. M0.2 — Igualdad de Digests entre Candidata (`$CI_REGISTRY`) y Promovida (`docker.io/fededlv`)
+
+Comparación sobre `:8c87f4ce` entre `$CI_REGISTRY` (`registry-alumnos.labsis.frc.utn.edu.ar:8443/devops-2026-01/alumnos/tp2026-grupo16`) y `docker.io/fededlv`:
+
+| Servicio | Digest Candidata (`$CI_REGISTRY/<svc>-grupo16:8c87f4ce`) | Digest Promovida (`docker.io/fededlv/<svc>:8c87f4ce`) | `ImageID` / `ConfigDigest` (ambos registries) | ¿Manifiesto igual? |
+|---|---|---|---|---|
+| `web` | `sha256:2aa5d320e9d646a45787a55c042c8fdaa78b0a43b3d1a7164a08166f5a088883` | `sha256:2aa5d320e9d646a45787a55c042c8fdaa78b0a43b3d1a7164a08166f5a088883` | `sha256:48c28c4d3b77...` | **Igual** |
+| `db` | `sha256:47a724aafe9c95fe74cc84ddbf7e4a29a360849c768eb00549f610edd3dee659` | `sha256:01487d4fb64622a52aec2f86a04f86ccc08a670b3d8836003e13a2c8f1fb786a` | `sha256:38515e05df5e...` | **Distinto** |
+| `api-clientes` | `sha256:f4cd67c2d1c192e955da61b9e1f756f558a9788a98417a6e61d5b70a2206a5a4` | `sha256:6ca28886124310c42b9ee86d070659ab70e3a596e660f78a3669d7e6176d2aad` | `sha256:35783138749e...` | **Distinto** |
+| `api-pagos` | `sha256:d24907d711b8c13a14be2a6a287af227e877792e04d817eb26a9ebfd0b39f316` | `sha256:d24907d711b8c13a14be2a6a287af227e877792e04d817eb26a9ebfd0b39f316` | `sha256:3fb81982402d...` | **Igual** |
+| `api-facturas` | `sha256:4905ec0958a0eda82964e8ff7dca65817bcbb5d3e5c37e27917e33cc9d2a91ab` | `sha256:4905ec0958a0eda82964e8ff7dca65817bcbb5d3e5c37e27917e33cc9d2a91ab` | `sha256:be7caf0e49f5...` | **Igual** |
+| `api-transacciones` | `sha256:3dc564a6278a3a8915547830b7734637c1b51f471757d3a9566871eeb2859f5e` | `sha256:3dc564a6278a3a8915547830b7734637c1b51f471757d3a9566871eeb2859f5e` | `sha256:6a7d61fa9fea...` | **Igual** |
+| `api-tarjetas` | `sha256:9a4411e2e16555254a2b88789d2c46474bdededd145dca8809708ef8168013d0` | `sha256:9a4411e2e16555254a2b88789d2c46474bdededd145dca8809708ef8168013d0` | `sha256:7ccf0e93b06c...` | **Igual** |
+
+- **Resolución según criterio de M0.2:** dado que en `db` y `api-clientes` el `docker pull`/`tag`/`push` por el daemon re-serializa el manifiesto v2 (aunque el `ImageID` y los `DiffIDs` de capas coinciden en los 7 servicios), el SBOM de M-01 se documenta como **"SBOM de la imagen candidata"** (con `ImageID` idéntico al de la promovida) y M-03 firma el digest de Docker Hub obtenido en `promote-images`.
+
+### 7.3. M0.3 — Baseline Local de ZAP (`zaproxy/zap-stable:2.17.0`) contra el Stack `:8c87f4ce`
+
+- **Parámetros operativos:**
+  - Certificado TLS autofirmado aceptado sin flags adicionales (`Total of 6 URLs`).
+  - En contenedor Docker, `zap-baseline.py` fija `base_dir = '/zap/wrk/'`; por ello, el comando del job debe ejecutar `cp "$CI_PROJECT_DIR/zap-rules.tsv" /zap/wrk/zap-rules.tsv` antes de `zap-baseline.py` y luego copiar `/zap/wrk/zap-report.*` a `$CI_PROJECT_DIR/reports/`.
+  - Códigos de salida confirmados: `0` (con `-I` y `FAIL-NEW: 0`), `1` (`FAIL-NEW > 0`), `2` (`WARN-NEW > 0` sin `-I`), `3` (error de uso/archivo faltante).
+  - Duración medida: `44.15 s` sin reglas personalizadas, `40.44 s` en falla (`FAIL-NEW: 3`, `exit 1`) y `45.41 s` con `nginx.conf` remediado (`FAIL-NEW: 0, WARN-NEW: 6, PASS: 62`, `exit 0`).
+
+| ID Regla (`alertRef`) | Nombre en ZAP `2.17.0` | Riesgo (Confianza) | Instancias en `:8c87f4ce` | Acción en `zap-rules.tsv` | Estado sin Remediar | Estado con `nginx.conf` Remediado |
+|---|---|---|---|---|---|---|
+| `10020` (`10020-1`) | Missing Anti-clickjacking Header | Medium (Medium) | 3 (`/`, `/robots.txt`, `/sitemap.xml`) | **`FAIL`** | `FAIL-NEW` | **`PASS`** (`X-Frame-Options: DENY`) |
+| `10021` (`10021`) | X-Content-Type-Options Header Missing | Low (Medium) | 5 (`/`, JS, CSS, `/robots.txt`, `/sitemap.xml`) | **`FAIL`** | `FAIL-NEW` | **`PASS`** (`X-Content-Type-Options: nosniff`) |
+| `10035` (`10035-1`) | Strict-Transport-Security Header Not Set | Low (High) | 5 (`/`, JS, CSS, `/robots.txt`, `/sitemap.xml`) | **`FAIL`** | `FAIL-NEW` | **`PASS`** (`max-age=31536000`) |
+| `10036` (`10036`) | HTTP Server Response Header | — | 0 (cubierto por `server_tokens off;`) | **`FAIL`** | **`PASS`** | **`PASS`** |
+| `10038` (`10038-1`) | Content Security Policy (CSP) Header Not Set | Medium (High) | 3 (`/`, `/robots.txt`, `/sitemap.xml`) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+| `10063` (`10063-1`) | Permissions Policy Header Not Set | Low (Medium) | 4 (`/`, JS, `/robots.txt`, `/sitemap.xml`) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+| `90004` (`90004-1/2/3`) | Cross-Origin-Resource/Embedder/Opener-Policy Header Missing or Invalid | Low (Medium) | 9 (3 × `/`, `/robots.txt`, `/sitemap.xml`) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+| `10015` (`10015`) | Re-examine Cache-control Directives | Informational (Low) | 3 (`/`, `/robots.txt`, `/sitemap.xml`) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+| `10049` (`10049-3`) | Storable and Cacheable Content | Informational (Medium) | 2 (`/`, CSS; 3 tras HSTS) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+| `10109` (`10109`) | Modern Web Application | Informational (Medium) | 3 (`/`, `/robots.txt`, `/sitemap.xml`) | `WARN` | `WARN-NEW` | `WARN-NEW` |
+
+### 7.4. M0.4 — Viabilidad del Control en Rojo (`M-02.3`) en GitLab LabSys
+
+Verificado mediante la API de GitLab LabSys (`GET /api/v4/projects/24777/variables` y `GET /api/v4/runners/24`):
+- **Runner `ssh-docker-alumnos01` (ID `24`):** tiene `access_level: "not_protected"` y acepta jobs de ramas no protegidas.
+- **Variables de entorno de Staging (`scope=staging`):** las 4 variables (`WEB_HTTPS_PORT`, `DB_USER`, `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`) tienen **`protected: true`**, por lo que no se inyectan en ramas no protegidas.
+- **Procedimiento para `M-02.3`:** para ejecutar el control en rojo en la rama descartable `test/dast-gate-block` sin fallar en `deploy-staging`, `[YO]` marca temporalmente `test/dast-gate-block` como *Protected branch* en GitLab (Settings → Repository → Protected branches) durante la corrida de prueba y luego elimina la protección y la rama. Mientras la rama está protegida, `promote-images` debe ser la simulación descrita en M-02.3, porque la rama recibe `DOCKERHUB_TOKEN_RW` (o, como alternativa prevista en `PLAN-MEJORAS.md`, lo valida en `develop` con MR de reversión inmediata).

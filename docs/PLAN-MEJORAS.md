@@ -29,7 +29,7 @@
 
 ## Fase M0: Verificaciones Previas (Sin Cambios en el Pipeline)
 
-- [ ] **Tarea M0.1 — Versiones y comportamiento de herramientas**
+- [x] **Tarea M0.1 — Versiones y comportamiento de herramientas**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/MEJORAS.md` §2.2, §3.2 y §4.2
   - **Pasos:**
@@ -37,28 +37,28 @@
     2. Elegir y registrar la versión fija de `zaproxy/zap-stable` (versión vigente, fecha de publicación y tamaño comprimido).
     3. Registrar la versión vigente de Cosign (v2 o v3) y si guarda la firma como tag `.sig` o como OCI referrer (solo para `ADR-008`).
     4. Registrar la duración de los 7 `scan-images` del pipeline 16993 como base de M-01.4.
-  - **Criterio de cumplimiento verificable:** tabla de versiones y duraciones agregada a `docs/MEJORAS.md` §7 (sección nueva "Verificaciones de M0"), sin marcadores `[VERIFICAR]` en §2.2.
+  - **Criterio de cumplimiento verificable:** tabla de versiones y duraciones agregada a `docs/MEJORAS.md` §7.1, sin marcadores `[VERIFICAR]` en §2.2.
 
-- [ ] **Tarea M0.2 — Igualdad de digests entre la candidata y la imagen promovida**
+- [x] **Tarea M0.2 — Igualdad de digests entre la candidata y la imagen promovida**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/MEJORAS.md` §2.2 (Trazabilidad con Docker Hub)
   - **Pasos:** comparar con `docker buildx imagetools inspect` el digest de `$CI_REGISTRY/<svc>-grupo16:8c87f4ce` y el de `docker.io/fededlv/<svc>:8c87f4ce` para los 7 servicios.
-  - **Criterio de cumplimiento verificable:** resultado (iguales o distintos, por servicio) registrado en `docs/MEJORAS.md` §7. Si son distintos, el SBOM se documenta como "SBOM de la candidata" y M-03 firma el digest de Docker Hub.
+  - **Criterio de cumplimiento verificable:** resultado (iguales en 5/7 servicios; distintos en `db` y `api-clientes` con `ImageID` idéntico) registrado en `docs/MEJORAS.md` §7.2. El SBOM se documenta como "SBOM de la imagen candidata" y M-03 firma el digest de Docker Hub.
 
-- [ ] **Tarea M0.3 — Baseline local de ZAP contra el stack levantado en local**
+- [x] **Tarea M0.3 — Baseline local de ZAP contra el stack levantado en local**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/MEJORAS.md` §3.2 y §3.3
   - **Pasos:**
     1. Levantar el stack en local con `docker compose` y las imágenes `:8c87f4ce` de Docker Hub.
-    2. Correr `zap-baseline.py` con la versión elegida en M0.1, generar `zap-rules.tsv` con `-g` y guardar el reporte del estado actual.
+    2. Correr `zap-baseline.py` con la versión elegida en M0.1 (`zaproxy/zap-stable:2.17.0`), generar `zap-rules.tsv` con `-g` y guardar el reporte del estado actual.
     3. Confirmar los códigos de salida, el manejo del certificado autofirmado, la escritura en `/zap/wrk` y la duración.
-  - **Criterio de cumplimiento verificable:** lista exacta de alertas del estado actual e IDs de regla registrados en `docs/MEJORAS.md` §7; la tabla de §3.3 queda confirmada o corregida con esa evidencia.
+  - **Criterio de cumplimiento verificable:** lista exacta de alertas del estado actual e IDs de regla registrados en `docs/MEJORAS.md` §7.3; comando de §3.2 ajustado con `cp "$CI_PROJECT_DIR/zap-rules.tsv" /zap/wrk/zap-rules.tsv` y tabla de §3.3 confirmada.
 
-- [ ] **Tarea M0.4 — Viabilidad del control en rojo de DAST desde una rama no protegida**
+- [x] **Tarea M0.4 — Viabilidad del control en rojo de DAST desde una rama no protegida**
   - **Responsable:** `[YO]`
   - **Referencia:** `docs/MEJORAS.md` §3.4 (M-02.3)
   - **Pasos:** revisar en GitLab LabSys (Settings → CI/CD → Variables y Runners) si las variables que usa `deploy-staging` están marcadas como `Protected` y si el runner `ssh-docker-alumnos01` acepta ramas no protegidas.
-  - **Criterio de cumplimiento verificable:** respuesta registrada en `docs/MEJORAS.md` §7. Si la rama descartable no puede desplegar en Staging, M-02.3 se valida en `develop` con un MR de reversión inmediata (a definir antes de M2.3).
+  - **Criterio de cumplimiento verificable:** respuesta registrada en `docs/MEJORAS.md` §7.4 (runner `ssh-docker-alumnos01` con `access_level: not_protected`, pero las 4 variables con `scope=staging` tienen `protected: true`; `test/dast-gate-block` se protege temporalmente durante M2.3 o se valida en `develop` con MR de reversión inmediata).
 
 - [ ] **Tarea M0.5 — Aprobación de las decisiones D-01 a D-04**
   - **Responsable:** `[YO]`
@@ -98,7 +98,7 @@
   - **Pasos:**
     1. Versionar `zap-rules.tsv` con las acciones aprobadas en D-01.
     2. Agregar los headers a `web/nginx/nginx.conf`.
-    3. Reconstruir `web` en local, levantar el stack y repetir el baseline de M0.3: no debe haber alertas de reglas `FAIL`, y la SPA y las 5 APIs deben seguir respondiendo `200`.
+    3. Reconstruir `web` en local, levantar el stack y repetir el baseline de M0.3 (con `Strict-Transport-Security "max-age=86400"`, ver `docs/MEJORAS.md` §3.3): no debe haber alertas de reglas `FAIL`, y la SPA y las 5 APIs deben seguir respondiendo `200`.
   - **Criterio de cumplimiento verificable:** baseline local sin hallazgos `FAIL`; `hadolint`, `trivy config` y `sast-semgrep` en local sin hallazgos nuevos sobre `web`.
 
 - [ ] **Tarea M2.2 — Job `dast-staging` y dependencia de `promote-images`**
@@ -106,11 +106,15 @@
   - **Rama:** la misma de M2.1 (un único MR: los headers y el gate se validan juntos)
   - **Referencia:** `docs/MEJORAS.md` §3.2 y §3.5
   - **Pasos:** agregar `dast-staging` y, según D-02, `dast-staging` en los `needs:` de `promote-images`; actualizar `ESPECIFICACION.md` Parte III.2 y IV.1, `SEGURIDAD.md` y `README.md` en el mismo commit.
-  - **Criterio de cumplimiento verificable:** `yamllint` en verde; tras el merge, M-02.1, M-02.2, M-02.4 y M-02.5 cumplidos en el pipeline de `develop`.
+  - **Criterio de cumplimiento verificable:** `yamllint` en verde; tras el merge, M-02.1, M-02.2, M-02.4 y M-02.5 cumplidos en el pipeline de `develop`, con el tiempo de descarga de `zaproxy/zap-stable:2.17.0` en el runner registrado aparte.
 
 - [ ] **Tarea M2.3 — Control en rojo de DAST**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/MEJORAS.md` §3.4 (M-02.3), según el resultado de M0.4
+  - **Pasos:**
+    1. `[CC]` crea `test/dast-gate-block` desde `develop`: quita `X-Content-Type-Options` de `nginx.conf`, extiende las reglas de Staging a la rama y reemplaza `promote-images` por la simulación (`echo "DRY-RUN ..."`, sin `docker login` ni `DOCKERHUB_*`). Antes del push, `[CC]` verifica con `grep` que el `.gitlab-ci.yml` de la rama no contiene `DOCKERHUB_TOKEN_RW` en ningún job que pueda correr.
+    2. `[YO]` protege la rama en GitLab, `[CC]` hace el push y `[YO]` captura el pipeline.
+    3. `[YO]` quita la protección, borra la rama y relanza el pipeline de `develop`.
   - **Criterio de cumplimiento verificable:** pipeline con `dast-staging` en rojo y `promote-images` en `skipped`, captura en `capturas/parte2/` y Staging restaurado con un pipeline de `develop` en verde. La rama descartable se cierra sin mergear.
 
 - [ ] **Tarea M2.4 — Evidencia de M-02**
@@ -141,7 +145,7 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 
 | Fase | Estado | Última Tarea Cerrada | Pipeline / Commit de Evidencia | Observaciones |
 |---|---|---|---|---|
-| **M0 — Verificaciones previas** | `Pendiente` | — | — | — |
+| **M0 — Verificaciones previas** | `En curso` | `M0.4` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.4` verificadas en `docs/MEJORAS.md` §7; resta `M0.5` (cerrar `D-01`–`D-04` y pasar a `Aprobado`) |
 | **M1 — SBOM** | `Pendiente` | — | — | Puerta P1: martes 2026-11-17, 20:00 |
 | **M2 — DAST** | `Pendiente` | — | — | Puerta P2: miércoles 2026-11-18, 12:00 |
 | **M3 — Cosign (diseño)** | `Pendiente` | — | — | Implementación posterior a la entrega |
