@@ -56,7 +56,7 @@ Claude Code **cannot** perform the following actions and must stop and ask a tea
 
 - **Normative Specification (Minimum Path):** [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md)
 - **Operational Task Plan & Checklist:** [`docs/PLAN.md`](docs/PLAN.md)
-- **Architecture Decision Records:** [`docs/adr/`](docs/adr/) (`ADR-001.md` to `ADR-007.md`)
+- **Architecture Decision Records:** [`docs/adr/`](docs/adr/) (`ADR-001.md` to `ADR-008.md`)
 - **Optional Improvements (Post-Minimum Path):** `docs/MEJORAS.md`
 - **Part 1 Baseline Image Digests:** [`docs/evidencia/parte1-digests.md`](docs/evidencia/parte1-digests.md)
 - **Archived v2.3 Source Documents:** [`docs/historico/`](docs/historico/)

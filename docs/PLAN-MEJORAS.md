@@ -127,7 +127,7 @@
 
 ## Fase M3: Firma de Imágenes con Cosign (M-03, Solo Diseño)
 
-- [ ] **Tarea M3.1 — `ADR-008` de firma y verificación de imágenes**
+- [x] **Tarea M3.1 — `ADR-008` de firma y verificación de imágenes**
   - **Responsable:** `[CC]`
   - **Referencia:** `docs/MEJORAS.md` §4
   - **Criterio de cumplimiento verificable:** `docs/adr/ADR-008.md` con contexto, decisión (incluida D-03), alternativas (keyless, Notation, Docker Content Trust), consecuencias y los riesgos R-01 a R-04, en estado `Propuesto`.
@@ -148,4 +148,4 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Pendiente` | — | — | Puerta P1: martes 2026-11-17, 20:00 |
 | **M2 — DAST** | `Pendiente` | — | — | Puerta P2: miércoles 2026-11-18, 12:00 |
-| **M3 — Cosign (diseño)** | `Pendiente` | — | — | Implementación posterior a la entrega |
+| **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |

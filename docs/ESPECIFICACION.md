@@ -531,7 +531,8 @@ Las decisiones arquitectónicas se encuentran desglosadas en archivos individual
 - **[`ADR-004.md`](adr/ADR-004.md):** Adopción de contexto de build por servicio (`<servicio>/`) frente a contexto en la raíz del monorepo.
 - **[`ADR-005.md`](adr/ADR-005.md):** Versionado con tag único (`$CI_COMMIT_SHORT_SHA`) para los 7 microservicios y estrategia de release atómico (sin `:latest`).
 - **[`ADR-006.md`](adr/ADR-006.md):** Estrategia de verificación de Host Key SSH (`ssh-keyscan` TOFU por job) y automatización de variables en el entorno efímero de AWS Academy Sandbox.
-- **[`ADR-007.md`](adr/ADR-007.md):** Puerta de decisión para el despliegue hacia AWS EC2 ante posible bloqueo de conectividad SSH saliente (puerto 22) en Fase 0 (`Estado: Pendiente`).
+- **[`ADR-007.md`](adr/ADR-007.md):** Puerta de decisión para el despliegue hacia AWS EC2 ante posible bloqueo de conectividad SSH saliente (puerto 22) en Fase 0 (`Estado: Aceptado`).
+- **[`ADR-008.md`](adr/ADR-008.md):** Firma criptográfica de imágenes con Cosign en `promote-images` y verificación previa al despliegue en `deploy-production` (`Estado: Propuesto`, mejora opcional `M-03` de [`docs/MEJORAS.md`](MEJORAS.md)).
 
 ---
 
