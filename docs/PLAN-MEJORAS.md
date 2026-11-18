@@ -102,12 +102,18 @@
   - **Criterio de cumplimiento verificable:** baseline local sin hallazgos `FAIL`; `hadolint`, `trivy config` y `sast-semgrep` en local sin hallazgos nuevos sobre `web`.
   - **Cumplido el 2026-11-17 (local):** stack con `web` reconstruida en el puerto `18443`; headers observados con `curl -kI`, SPA y 5 APIs en `200`; baseline con `zap-rules.tsv` → `FAIL-NEW: 0, WARN-NEW: 6, PASS: 62`, `exit 0` (66 s). Control negativo contra `web:8c87f4ce` → `FAIL-NEW: 3` (`10020`, `10021`, `10035`), `exit 1`. `hadolint` (solo `info` previos), `trivy config` y Semgrep `ERROR` sobre `web/` en `0`.
 
-- [ ] **Tarea M2.2 — Job `dast-staging` y dependencia de `promote-images`**
+- [x] **Tarea M2.2 — Job `dast-staging` y dependencia de `promote-images`**
   - **Responsable:** `[CC]`
   - **Rama:** la misma de M2.1 (un único MR: los headers y el gate se validan juntos)
   - **Referencia:** `docs/MEJORAS.md` §3.2 y §3.5
   - **Pasos:** agregar `dast-staging` y, según D-02, `dast-staging` en los `needs:` de `promote-images`; actualizar `ESPECIFICACION.md` Parte III.2 y IV.1, `SEGURIDAD.md` y `README.md` en el mismo commit.
   - **Criterio de cumplimiento verificable:** `yamllint` en verde; tras el merge, M-02.1, M-02.2, M-02.4 y M-02.5 cumplidos en el pipeline de `develop`, con el tiempo de descarga de `zaproxy/zap-stable:2.17.0` en el runner registrado aparte.
+  - **Cumplido el 2026-11-18 en el pipeline [`17281`](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/17281) de `develop` (`b5bb1153`), job `117558`:**
+    - **M-02.1:** `dast-staging` corre después de `verify-staging` (`success`) y publica `reports/zap-report.html` (68 KB) y `reports/zap-report.json` (23 KB).
+    - **M-02.2:** `FAIL-NEW: 0, WARN-NEW: 6, PASS: 62` contra `https://docker-alumnos01:8416`; el JSON solo trae `10015`, `10038`, `10049`, `10063`, `10109` y `90004`, ninguna regla `FAIL`.
+    - **M-02.4:** las reglas `10020`, `10021` y `10035` dan `PASS` contra Staging, es decir, los 3 headers llegan en las respuestas; `verify-staging` en verde. Quedan el `curl -kI` manual desde la red del laboratorio y `verify-production`, que solo corre en `main`.
+    - **M-02.5:** `step_script` de 58 s (escaneo completo); preparación del executor con la imagen de 182 s, registrada aparte; job total de 261 s.
+    - **Dos correcciones antes del verde:** pipeline `17263` (`Permission denied` en `/zap/wrk`) y pipeline `17269` (con `uid=1000` los archivos de la imagen figuran con dueño `166536` por *userns-remap* del runner). El job corre como root; detalle en `docs/MEJORAS.md` §3.2.
 
 - [ ] **Tarea M2.3 — Control en rojo de DAST**
   - **Responsable:** `[CC→YO]`
@@ -148,5 +154,5 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 |---|---|---|---|---|
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
-| **M2 — DAST** | `En curso` | `M2.1` | Rama `feat/mejora-m02-dast` | Puerta P2: miércoles 2026-11-18, 12:00 |
+| **M2 — DAST** | `En curso` | `M2.2` | `develop` `17281` (`:b5bb1153`) | Puerta P2 superada (M2.2 en verde antes de las 12:00); resta M2.3 (control en rojo) y M2.4 (evidencia) |
 | **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |
