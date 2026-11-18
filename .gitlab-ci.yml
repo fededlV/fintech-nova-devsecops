@@ -584,13 +584,15 @@ verify-staging:
 # zap-baseline.py resolves -c, -r and -J under /zap/wrk/.
 dast-staging:
   stage: verify
-  # Pipeline 17263: the container did not run as the image user and could not
-  # create /zap/wrk (owned by zap, mode 755). Force zap's UID, which owns /zap
-  # and /home/zap, the only paths zap-baseline.py and ZAP write to.
+  # On runner-without-dind the image files show the host-remapped owner
+  # (166536 = 165536 + 1000, pipeline 17269): no UID inside the container owns
+  # /zap or /home/zap, so zap (1000) cannot create /zap/wrk. Root bypasses file
+  # ownership, as in verify-staging (apk add). This only affects the throwaway
+  # scanner container, not any image we build or deploy.
   image:
     name: zaproxy/zap-stable:2.17.0
     docker:
-      user: "1000"
+      user: "0"
   tags:
     - runner-without-dind
   needs:
