@@ -60,7 +60,9 @@ Cumplido.
 - En `17281` y `17287`, las reglas `10020`, `10021` y `10035` dan `PASS` contra Staging: las respuestas incluyen `X-Frame-Options`, `X-Content-Type-Options` y `Strict-Transport-Security`. En `17286`, la regla `10021` falla en cuanto falta su header, así que ZAP sí lee las respuestas reales de Staging.
 - `verify-staging` en verde en `17281`, `17286` y `17287`.
 - En local (2026-11-17), `curl -kI` mostró los 3 headers en `/` y `X-Content-Type-Options` también en `/api/clientes` (respuesta del proxy hacia la API).
-- **Pendiente:** `verify-production` solo corre en `main`; se confirma en el próximo merge `develop` → `main`.
+- **Producción (pipeline `17295` de `main`, merge `97ea8498`):** `dast-staging` (`117918`) en verde con `FAIL-NEW: 0`; `promote-images` corrió por primera vez detrás de `dast-staging` y publicó las 7 imágenes (por ejemplo, `docker.io/fededlv/web:97ea8498`); `deploy-production` (`117926`) y `verify-production` (`117927`) en verde: `/` y las 5 APIs en `200` y el puerto `80` cerrado. La `web` desplegada en producción es la misma imagen con los 3 headers que pasó DAST en Staging.
+
+Cumplido.
 
 ## M-02.5 — Duración
 
