@@ -17,15 +17,15 @@ Un pipeline de GitLab reemplaza al `deploy.sh` manual de la Parte 1: cada commit
 ### Pipeline
 
 ```
-static (13 jobs) ──► build-images (x7) ──► scan-images (x7) ──► deploy-staging ──► verify-staging ──► promote-images (x7) ──► deploy-production ──► verify-production
+static (13 jobs) ──► build-images (x7) ──► scan-images (x7) ──► deploy-staging ──► verify-staging ──► dast-staging ──► promote-images (x7) ──► deploy-production ──► verify-production
 ```
 
 | Etapa | Jobs | Qué hace |
 |---|---|---|
 | `static` | `lint-yaml`, `lint-dockerfiles`, `lint-code` (x6), `secret-detection`, `sast-semgrep`, `resolve-maven-deps`, `sca-dependencies`, `iac-misconfig` | Linters del stack, Gitleaks, Semgrep, Hadolint y Trivy sobre dependencias y `Dockerfile`. Si uno falla, no se construye nada. |
 | `build` | `build-images` (x7) | Construye cada servicio con su propio contexto y lo publica en el registry del laboratorio como `<servicio>-grupo16:<sha>`. Si la imagen de ese SHA ya existe, la reutiliza. |
-| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo y gate `CRITICAL`/`HIGH` con parche. |
-| `deploy` / `verify` | `deploy-staging`, `verify-staging` | Despliega el stack en `docker-alumnos01` y comprueba `/` y las 5 APIs por HTTPS. |
+| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo, SBOM CycloneDX (`reports/sbom-<servicio>.cdx.json`) y gate `CRITICAL`/`HIGH` con parche. |
+| `deploy` / `verify` | `deploy-staging`, `verify-staging`, `dast-staging` | Despliega el stack en `docker-alumnos01`, comprueba `/` y las 5 APIs por HTTPS y corre el baseline pasivo de OWASP ZAP (`reports/zap-report.html`). Una regla `FAIL` de `zap-rules.tsv` bloquea la promoción. |
 | `promote` | `promote-images` (x7) | Copia la misma imagen a `docker.io/fededlv/<servicio>:<sha>` (y `:<tag>` en un `v*`). Nunca `:latest`. |
 | `production` / `verify-production` | `deploy-production`, `verify-production` | Despliega por SSH en la EC2 y comprueba las 5 APIs por HTTPS y que el puerto `80` esté cerrado. |
 
@@ -36,7 +36,7 @@ Los jobs usan `needs:`, así que el pipeline es un DAG: cada servicio avanza en 
 | Evento | Etapas |
 |---|---|
 | Merge request | `static`, `build`, `scan` |
-| Push a `develop` | Lo anterior + `deploy-staging` y `verify-staging` |
+| Push a `develop` | Lo anterior + `deploy-staging`, `verify-staging` y `dast-staging` |
 | Push a `main` | Lo anterior + `promote-images`; `deploy-production` queda **manual** (botón *Play*) |
 | Tag `v*` (protegido) | Igual que `main`, con `deploy-production` automático |
 

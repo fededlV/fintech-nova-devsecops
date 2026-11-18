@@ -474,3 +474,12 @@ Con esto se cumple el criterio de la tarea 4.4 y se completa la Fase 4.
   - HTTPS: advertencia del certificado autofirmado (`5.4-tls-warning`) y los 5 ABM con la URL `https://32.201.1.30` visible (`5.4-web-<entidad>`).
 
 Con esto se cumple el criterio de la tarea 5.4.
+
+### 45. Cierre de la documentación entregable (Tarea 5.5)
+
+- **Merges:** MR !67 (`docs/tarea-5.5-documentacion`) a `develop` en `3d086a0`; MR !69 (`develop` → `main`) en `c134979`. El pipeline del MR !69 ([17059](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/17059)) terminó en verde.
+- **Pipeline de `main` ([17078](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/17078), `c134979e`):** los 7 `scan-images` (jobs 114887 a 114893) fallaron con `script_failure` porque Trivy no pudo escribir la DB en `/tmp`: el disco del runner compartido `runner-without-dind` estaba lleno (esa misma noche el pipeline 17090 del MR !70 falló por la misma causa, con `runner_system_failure`). Es un problema de infraestructura, no del repositorio. Reintentados con el runner libre (jobs 115096 a 115102), los 7 pasaron; `deploy-staging` (114894), `verify-staging` (114895) y `promote-images` (114896 a 114902) corrieron recién después, respetando los `needs:`. `deploy-production` (114903) queda manual y no se accionó: la Tarea 5.5 es solo documentación y no requiere una sesión del Sandbox.
+- **Criterio:** en `main`, `SEGURIDAD.md`, `README.md`, `ERRORES.md`, `AWS_EC2.md` y `docs/adr/ADR-001.md` a `ADR-007.md` no contienen `[COMPLETAR EN FASE 5]` ni `[VERIFICAR]` (búsqueda con `git show origin/main:<archivo> | grep`, 0 coincidencias en los 11 archivos).
+- **Mejora identificada:** las 7 descargas paralelas de la DB de Trivy contribuyen a llenar el disco del runner; descargarla una sola vez y compartirla entre los scans queda como mejora posible.
+
+Con esto se cumple el criterio de la tarea 5.5 y se cierra la Fase 5.
