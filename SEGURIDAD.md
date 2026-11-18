@@ -13,6 +13,7 @@ Cada control cubre un riesgo distinto y corre en el pipeline de GitLab antes de 
 | Dependencias vulnerables | Trivy `fs` | `aquasec/trivy:0.75.0` | `sca-dependencies` | Misma herramienta y misma política que el escaneo de imágenes, para `requirements.txt`, `package-lock.json`, `pom.xml`, `go.mod` y `packages.lock.json`. |
 | Vulnerabilidades en las imágenes | Trivy `image` | `aquasec/trivy:0.75.0` | `scan-images` | Distingue CVE con y sin parche (`--ignore-unfixed`) y permite excepciones con vencimiento (`.trivyignore.yaml`). Escanea desde el registry, no desde el daemon compartido. |
 | Inventario de componentes de cada imagen (SBOM) | Trivy `image --format cyclonedx` | `aquasec/trivy:0.75.0` | `scan-images` | Genera el SBOM CycloneDX de la candidata en el mismo job que la escanea, sin otra herramienta ni otra descarga de la imagen (mejora M-01, ver §1.1). |
+| Headers de seguridad ausentes en la aplicación desplegada | OWASP ZAP Baseline (DAST pasivo) | `zaproxy/zap-stable:2.17.0` | `dast-staging` | Prueba la aplicación ya desplegada en Staging, no el código: detecta lo que ningún control estático ve, como la falta de headers en las respuestas de NGINX (mejora M-02, ver §1.2). |
 | Errores de sintaxis y estilo | Linters del stack y `yamllint` | `pipelinecomponents/yamllint:0.35.0` e imágenes oficiales de cada lenguaje | `lint-code`, `lint-yaml` | `flake8`, ESLint, `mvn test-compile`, `gofmt` + `go vet`, `dotnet format` + `dotnet build -warnaserror`. |
 
 Usar Trivy en tres frentes (imágenes, dependencias y configuración) deja una sola base de vulnerabilidades, un solo formato de excepciones y una sola versión que mantener. La versión `0.75.0` y las demás se verificaron en la Fase 0 (`docs/ESPECIFICACION.md` §1.4 y §5.1).
@@ -28,6 +29,18 @@ Cada job `scan-images` publica `reports/sbom-<servicio>.cdx.json`, el inventario
 
 Diseño y criterios de aceptación en [`docs/MEJORAS.md`](docs/MEJORAS.md) §2.
 
+### 1.2. DAST: Baseline de OWASP ZAP contra Staging (Mejora M-02)
+
+El job `dast-staging` corre `zap-baseline.py` contra `https://docker-alumnos01:$WEB_HTTPS_PORT` después de `verify-staging`, en `main`, `develop` y tags `v*`. Es pasivo: un spider de 1 minuto (`-m 1`) y reglas que solo leen las respuestas, sin ataques activos sobre la VM compartida. Producción no se escanea.
+
+- **Política versionada (`zap-rules.tsv`, decisión `D-01`):** `10020` (anti-clickjacking), `10021` (`X-Content-Type-Options`), `10035` (HSTS) y `10036` (header `Server` con versión) en `FAIL`; `10038` (CSP) y el resto en `WARN`. Con `-I`, los `WARN` no fallan el job y un `FAIL` sale con `exit 1`.
+- **Remediación:** `web/nginx/nginx.conf` envía `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Strict-Transport-Security: max-age=86400` en todas las respuestas, incluidas las de las APIs; `server_tokens off;` ya cubría `10036`. HSTS usa 1 día y no 1 año porque el certificado es autofirmado: si alguien lo instala como confiable, el host queda forzado a HTTPS durante todo el `max-age` (`docs/MEJORAS.md` §3.3).
+- **Bloqueo (decisión `D-02`):** `promote-images` tiene `needs: [verify-staging, dast-staging]`. Una regla `FAIL` deja la imagen en Staging y no llega a Docker Hub ni a Producción.
+- **Reportes:** `reports/zap-report.html` y `reports/zap-report.json`, también cuando el job falla, con retención de 30 días.
+- **Verificado en local (2026-11-17):** con los headers, `FAIL-NEW: 0, WARN-NEW: 6, PASS: 62` y `exit 0`; con la imagen `web:8c87f4ce` (sin headers), `FAIL-NEW: 3` (`10020`, `10021`, `10035`) y `exit 1`.
+
+Diseño y criterios de aceptación en [`docs/MEJORAS.md`](docs/MEJORAS.md) §3.
+
 ## 2. Matriz de Políticas del Pipeline ante Vulnerabilidades (Escalas Nativas)
 
 La tabla resume lo que bloquea y lo que solo informa cada control. Cada herramienta usa su propia escala de severidad: no se traducen a una escala común.
@@ -42,6 +55,7 @@ La tabla resume lo que bloquea y lo que solo informa cada control. Cada herramie
 | Trivy `config` | `CRITICAL` a `LOW` | `CRITICAL` y `HIGH` | `reports/trivy-iac.json` |
 | `validate-compose-policy.sh` | Regla cumplida o no | Puertos publicados fuera de `web`, puerto `80`, `privileged`, `network_mode: host`, `:latest`, falta de `restart`, límites o `healthcheck` | — |
 | Linters y `yamllint` | Error o advertencia | Error de sintaxis, tipos o formato obligatorio | — |
+| OWASP ZAP Baseline (`dast-staging`) | Acción por regla en `zap-rules.tsv` (`FAIL`, `WARN`, `INFO`, `IGNORE`) | Reglas `FAIL` (`10020`, `10021`, `10035`, `10036`): bloquea `promote-images` y Producción | `WARN` (incluida CSP `10038`) en `reports/zap-report.html` y `.json` |
 
 Ningún job de seguridad tiene `allow_failure: true`. Un control en rojo deja en `skipped` a `build-images` y a todo lo que viene después, así que no se construye, publica ni despliega ninguna imagen de ese commit. Verificado en los pipelines 16709 (`sca-dependencies`) y 16984 (`iac-misconfig` y `sast-semgrep`), ver §4.3.
 
@@ -184,6 +198,7 @@ Un commit que ayer pasó puede fallar hoy en `scan-images` porque la DB de Trivy
 | **Host key de la EC2 aceptada en el primer contacto (TOFU)** | Cada sesión del Sandbox puede cambiar la IP y la clave del host, y AWS Academy no da otra vía para obtenerla antes de conectarse (`ADR-006`). | `deploy-production` hace `ssh-keyscan` una sola vez por job y después conecta con `StrictHostKeyChecking=yes`: si la clave cambia a mitad del job, la conexión falla. El `after_script` borra `known_hosts` y la clave privada. |
 | **Un tag `v*` puede publicar un commit que no está en `main`** (bitácora §33) | `build-images` acepta en un pipeline de tag cualquier commit con imagen candidata, y los MR también construyen candidatas. | Los tags `v*` están protegidos: solo los integrantes con permiso los crean. El commit igual pasó por todos los controles y por `scan-images` en el pipeline del MR. Mejora no implementada: comprobar con `git merge-base --is-ancestor` que el commit pertenece a `main`. |
 | **Certificado TLS autofirmado** | No hay dominio propio ni DNS para emitir un certificado público en un Sandbox efímero. | El canal va cifrado; el navegador muestra la advertencia. `verify-production` usa `curl -k` solo para comprobar disponibilidad. |
+| **Sin `Content-Security-Policy` en la SPA** (regla ZAP `10038` en `WARN`, mejora M-02) | Una CSP mal ajustada bloquea scripts o estilos de la SPA y exige pruebas funcionales que no entran en esta entrega. | `dast-staging` informa la regla en cada reporte de ZAP; `X-Frame-Options: DENY` cubre el clickjacking y `X-Content-Type-Options: nosniff` el MIME sniffing. Se revisa como trabajo futuro (`docs/MEJORAS.md` §3.3). |
 
 ### 5.5. Aislamiento de Credenciales en la VM Compartida `docker-alumnos01`
 
@@ -223,7 +238,7 @@ Variables del proyecto en GitLab (Settings → CI/CD → Variables), relevadas p
 | `MYSQL_ROOT_PASSWORD` | Variable | Sí | Sí | `staging` y `production` (valores distintos) | `deploy-staging`, `deploy-production` |
 | `DB_USER` | Variable | Sí | Sí | `staging` y `production` | `deploy-staging`, `deploy-production` |
 | `DB_PASSWORD` | Variable | Sí | Sí | `staging` y `production` (valores distintos) | `deploy-staging`, `deploy-production` |
-| `WEB_HTTPS_PORT` | Variable | Sí | No | `staging` | `deploy-staging`, `verify-staging` |
+| `WEB_HTTPS_PORT` | Variable | Sí | No | `staging` | `deploy-staging`, `verify-staging`, `dast-staging` |
 | `EC2_IP` | Variable | Sí | No | `production` | `deploy-production`, `verify-production` |
 | `SSH_PRIVATE_KEY` | File | Sí | No (multilínea) | `production` | `deploy-production` |
 

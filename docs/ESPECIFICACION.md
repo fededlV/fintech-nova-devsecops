@@ -215,6 +215,7 @@ flowchart LR
 
     STG_DEP["deploy-staging<br>(VM docker-alumnos01)<br>env: staging"]
     STG_VER["verify-staging<br>(curl HTTPS x6 endpoints)<br>🛑 Corta si != 200"]
+    STG_DAST["dast-staging (mejora M-02)<br>(ZAP Baseline pasivo)<br>🛑 Corta en regla FAIL<br>📄 Artifacts HTML/JSON"]
 
     PROMOTE["promote-images (x7 matrix)<br>Copia $CI_REGISTRY/<svc>-$ALUMNO:<sha><br>a docker.io/fededlv/<svc>:<sha> (sin :latest)"]
 
@@ -225,7 +226,8 @@ flowchart LR
     BUILD --> SCAN
     SCAN -->|"needs: [todos los 7 scans]"| STG_DEP
     STG_DEP --> STG_VER
-    STG_VER --> PROMOTE
+    STG_VER --> STG_DAST
+    STG_DAST -->|"needs: [verify-staging, dast-staging]"| PROMOTE
     PROMOTE -->|"needs: [todas las 7 promociones]"| PROD_DEP
     PROD_DEP --> PROD_VER
 ```
@@ -250,6 +252,8 @@ flowchart LR
 | **5. Análisis de Dependencias (SCA)** | **Trivy FS**<br>(`trivy fs`) | `CRITICAL`<br>`HIGH`<br>`MEDIUM`<br>`LOW` | **`CRITICAL` y `HIGH` con parche (`fixed`)** | **BLOQUEA (`--exit-code 1`)** | Audita `requirements.txt`, `package-lock.json`, `pom.xml`, `go.mod` y `packages.lock.json` aplicando la misma política que `trivy image` (reporte completo + gate con `--ignore-unfixed` y `.trivyignore.yaml`). Trivy no analiza `.csproj` (`E-02`). Para evitar errores `429` de Maven Central (`E-03`), un job previo `resolve-maven-deps` ejecuta `mvn dependency:resolve` con `-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository`, borra los `.jar` y entrega solo los POM (~9 MB) a `sca-dependencies` por artifact. Trivy lee `~/.m2/repository`, así que el job enlaza `$HOME/.m2` al artifact y escanea con `--offline-scan` y `--skip-dirs .m2` (verificado en local el 2026-11-12: `api-facturas/pom.xml` da 74 paquetes, igual que en modo online, contra 4 sin repositorio local). `web` solo tiene `devDependencies` y no aporta paquetes al reporte. |
 | **6. Infraestructura como Código (IaC)** | **Trivy Config** (Dockerfiles) + **Script de Política** (`scripts/validate-compose-policy.sh` sobre `docker-compose.yml`) | `CRITICAL`<br>`HIGH`<br>`MEDIUM`<br>`LOW` | **`CRITICAL` y `HIGH`** / Violación de reglas del TP en Compose | **BLOQUEA (`exit 1`)** | `trivy config` audita los 7 `Dockerfile` contra políticas AVD/CIS. Para `docker-compose.yml` (que `trivy config` no analiza: **verificado el 2026-11-07**, `trivy config docker-compose.yml` informa 0 objetivos escaneados, mientras que sobre `web/Dockerfile` detecta `DS-0002`), `scripts/validate-compose-policy.sh` acepta el puerto parametrizado `"${WEB_HTTPS_PORT:-443}:443"` en `web`, exige el esquema de imagen `${REGISTRY_BASE:-docker.io/fededlv}/<servicio>${IMAGE_SUFFIX:-}:${IMAGE_TAG:?IMAGE_TAG no definido}` (sin default `:latest`), y bloquea si algún servicio aparte de `web` publica puertos, si aparece el puerto `80`, si hay `privileged: true` o `network_mode: host`, o si falta `restart: always`, `deploy.resources.limits` o `healthcheck`. *(KICS: Fuera del camino mínimo: ver `docs/MEJORAS.md`).* |
 | **7. Linting de Lenguajes y YAML** | Linters de las **6 tecnologías del stack + `yamllint`** | Error / Advertencia | **Error de sintaxis, tipado, formato obligatorio o YAML inválido** | **BLOQUEA (`exit 1`)** | Garantiza calidad homogénea en Python (`flake8`), Node (`node --check`/ESLint), Vite (`npm run build`), Java (`mvn test-compile`), Go (`gofmt -l` + `go vet`), C# (`dotnet format --verify-no-changes` + `dotnet build -warnaserror`) y YAML (`yamllint`). |
+| **8. Análisis Dinámico (DAST, mejora M-02)** | **OWASP ZAP Baseline**<br>(`zaproxy/zap-stable:2.17.0`, job `dast-staging`) | `FAIL`<br>`WARN`<br>`INFO`<br>`IGNORE` (acción por regla en `zap-rules.tsv`) | **Reglas `FAIL`:** `10020` (anti-clickjacking), `10021` (`X-Content-Type-Options`), `10035` (HSTS) y `10036` (header `Server`) | **BLOQUEA (`exit 1`) la promoción a Docker Hub y Producción** | Escaneo pasivo (spider de 1 minuto, sin ataques activos) contra Staging después de `verify-staging`; nunca contra Producción. `-I` evita que los `WARN` fallen el job: lo que bloquea queda versionado en `zap-rules.tsv` (decisión `D-01`). Los 3 headers se agregan en `web/nginx/nginx.conf`. |
+| | | | **`WARN`:** `10038` (CSP) y el resto de las reglas pasivas | **INFORMA** (Artifacts `reports/zap-report.html` y `.json`, `when: always`) | La CSP queda como riesgo aceptado temporal (`SEGURIDAD.md` §5): una política mal ajustada rompe la SPA. Diseño en `docs/MEJORAS.md` §3. |
 
 ### 2. Job Unificado de Escaneo de Imagen, Autenticación Trivy y Mitigación de `TOOMANYREQUESTS`
 
@@ -368,7 +372,7 @@ Para convivir en `docker-alumnos01` sin colisionar con contenedores, redes, vol�
 - **`deploy-staging`:**
   - **Dónde corre:** Runner `ssh-docker-alumnos01`.
   - **Configuración GitLab:** `environment: { name: staging, url: https://docker-alumnos01:$WEB_HTTPS_PORT }`, `resource_group: staging`.
-  - **Reglas de disparo:** Automático en commits a `main`, a `develop` y en tags `v*`; nunca en Merge Requests. En `develop`, el pipeline termina en `verify-staging`: `promote-images` y los jobs de producción solo corren en `main` y en tags `v*`.
+  - **Reglas de disparo:** Automático en commits a `main`, a `develop` y en tags `v*`; nunca en Merge Requests. En `develop`, el pipeline termina en `verify-staging` y `dast-staging`: `promote-images` y los jobs de producción solo corren en `main` y en tags `v*`.
   - **Credenciales (`E-07`):** El job define `DOCKER_CONFIG: /tmp/docker-config-$CI_JOB_ID`, para que la sesión del registry sea exclusiva del job. La ruta es fija porque `after_script` corre en otro shell y no conserva variables creadas durante `script`.
   - **Corte vertical (Etapa Incremental A de `docs/PLAN.md`):** Mientras solo exista la imagen de `web`, el job ejecuta `docker compose pull web` y `docker compose up -d --no-deps web`. El stack completo se habilita en la Etapa B (`E-08`): desde entonces el job despliega los 7 servicios sin `--no-deps`.
   - **Pasos de ejecución:**
@@ -438,7 +442,7 @@ Dado que el Sandbox de AWS Academy **destruye la instancia y rota todas las cred
 *(Sujeto a que la puerta de decisión de conectividad SSH al puerto 22 en la Fase 0 resulte `OK`; si fallara, no se avanza a la Fase 4 sin antes resolver la vía con la cátedra y documentarla en `ADR-007`).*
 
 - **`promote-images` (`parallel: matrix` x7):**
-  - Configurado con `needs: [verify-staging]` (solo corre en `main` y tags `v*` si Staging pasó el live check).
+  - Configurado con `needs: [verify-staging, dast-staging]` (solo corre en `main` y tags `v*` si Staging pasó el live check y el baseline de ZAP no tuvo reglas `FAIL`; decisión `D-02` de `docs/MEJORAS.md`).
   - Ejecuta al inicio validación temprana fail-fast (`: "${CI_REGISTRY:?CI_REGISTRY no definido}"`, `: "${ALUMNO:?ALUMNO no definido}"`), configura `CA_CERTIFICATE` si se determinó en Fase 0 y autentica en `$CI_REGISTRY` y en Docker Hub (`DOCKERHUB_USER=fededlv` + `DOCKERHUB_TOKEN_RW` con `--password-stdin`).
   - Descarga `$CI_REGISTRY/<servicio>-$ALUMNO:$CI_COMMIT_SHORT_SHA`, la re-etiqueta sin sufijo y **publica únicamente `docker.io/fededlv/<servicio>:$CI_COMMIT_SHORT_SHA` y, en tags `v*`, también `docker.io/fededlv/<servicio>:$CI_COMMIT_TAG` (sin publicar `:latest`)**, hace `docker push`, ejecuta `docker logout` y limpia las imágenes locales en `after_script`.
   - **Sin sobrescritura (`E-06`):** Si `docker.io/fededlv/<servicio>:$CI_COMMIT_SHORT_SHA` ya existe, no se vuelve a publicar. En un pipeline de tag solo se agrega `:$CI_COMMIT_TAG` a la imagen ya validada. Se comprueba en Fase 4 que el digest de `:<sha>` no cambie. *(Implementado en la Tarea 4.1: la existencia de `:<sha>` en Docker Hub se consulta con `docker buildx imagetools inspect`, y solo `not found` habilita el push; cualquier otro error corta el job. El tag `:$CI_COMMIT_TAG` se crea del lado del registry con `docker buildx imagetools create --prefer-index=false` a partir del digest de `:<sha>`, y el job falla si ambos digests no coinciden. Verificado en local el 2026-11-13: sin `--prefer-index=false`, buildx envuelve la imagen en un index nuevo y el tag queda con otro digest.)*
@@ -505,7 +509,7 @@ Gracias a que se declara `environment: production` (y `staging`) y a que las im�
 | `DOCKERHUB_USER` | Variable | Sí | No | `*` (Todos) | `build-images` (condicional), `promote-images`, `deploy-production` | **Una sola vez** (valor: `fededlv`). |
 | `DOCKERHUB_TOKEN_RW` | Variable | **Sí** | **Sí** | `*` | Solo `promote-images` | **Una sola vez** (PAT de Docker Hub con permisos Read & Write). |
 | `DOCKERHUB_TOKEN_RO` | Variable | **Sí** | **Sí** | `*` | `build-images` (login condicional si está definida; pull anónimo en MR), `deploy-production` (pull en EC2) | **Una sola vez** (PAT de Docker Hub con permisos Read-Only). |
-| `WEB_HTTPS_PORT` | Variable | Sí | No | `staging` | `deploy-staging`, `verify-staging` (con `environment: { name: staging, action: verify }`; el `dotenv` no es viable desde el runner SSH) | **Una sola vez** tras verificar el puerto libre en `docker-alumnos01` (ej. `8416`; en producción toma el default `443` del compose). |
+| `WEB_HTTPS_PORT` | Variable | Sí | No | `staging` | `deploy-staging`, `verify-staging`, `dast-staging` (con `environment: { name: staging, action: verify }`; el `dotenv` no es viable desde el runner SSH) | **Una sola vez** tras verificar el puerto libre en `docker-alumnos01` (ej. `8416`; en producción toma el default `443` del compose). |
 | `EC2_IP` | Variable | **Sí** | No | `production` | `deploy-production`, `verify-production` (con `environment: { name: production, action: verify }` o `dotenv`) | **En cada sesión de 2 horas de AWS** (vía `scripts/actualizar-variables-sesion.sh` con `filter[environment_scope]=production` y fallback a `POST`). |
 | `SSH_PRIVATE_KEY` | **File** | **Sí** | No *(multilínea)* | `production` | `deploy-production` | **En cada sesión de 2 horas de AWS** (vía `scripts/actualizar-variables-sesion.sh` con `filter[environment_scope]=production`, fallback a `POST` y `variable_type=file`). |
 | `MYSQL_ROOT_PASSWORD` | Variable | **Sí** | **Sí** (>= 8 chars) | `staging` *(valor A)*<br>`production` *(valor B)* | `deploy-staging`, `deploy-production` | **Una sola vez** (valores independientes por entorno; rotar si hay incidente). |
