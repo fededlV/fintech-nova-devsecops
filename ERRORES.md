@@ -1,22 +1,9 @@
-- Correr deploy.sh: "env file /home/ec2-user/tp-grupo16/api-pagos.env not found: stat /home/ec2-user/tp-grupo16/api-pagos.env: no suchfile or directory"
-    - Se debe a que como implementamos el uso de las variables de entorno dentro de una carpeta para tenerlas centralizadas y hacer que el despliegue sea más sencillo, y debido a esto debemos actualizar el docker-compose para asignar correctamente las variables de entorno. 
+# Registro de errores — Parte 2
 
-- Fallo de Smoke Test: 
-    """[FALLO] https://54.81.15.185/api/clientes respondió 500
-    [FALLO] https://54.81.15.185/api/pagos respondió 500
-    [FALLO] https://54.81.15.185/api/facturas respondió 502
-    [FALLO] https://54.81.15.185/api/transacciones respondió 500
-    [FALLO] https://54.81.15.185/api/tarjetas respondió 500"""
-    - Se debe al falló en la conexión con la base de datos, ya que se especificaba de forma incorrecta el hostname y no estaba alineado con el que se especifica en el docker-compose.yml. Luego de este cambio, al correr nuevamente el script deploy.sh copiará la carpeta envs/ con los valores corregidos a la EC2. Cuando haga docker compose up -d, Docker detectará que los .env cambiaron, reiniciará los contenedores de las APIs, y esta vez se conectarán exitosamente al contenedor db
+Errores de la Parte 2 en dos grupos: los detectados al revisar la documentación antes de implementar (`E-01` a `E-08`) y los que aparecieron al construir y ejecutar el pipeline (`I-01` a `I-13`). Los errores de la Parte 1 están en [`docs/parte1/README.md`](docs/parte1/README.md#errores-de-la-parte-1).
 
-- Fallo 502 en servicio de facturas hecho con Java
-    - Al principio teniamos configurado para que el script realicé el smoke test a los 25 segundos, y al ejecutarse y llegar al api-facturas, este todavía se estaba cargando, por ende daba error al hacer la request. Ahora aplicamos una tecnica de reintentos en nuestro script para hacer el curl hasta que todos los servicios respondan un código 200. 
-- Campo "pais" en blanco al listar las transacciones en la interfaz
-    - Se debe a un bloqueo por límite de peticiones (Rate Limiting) de la API pública externa de geolocalización (`ipapi.co`) al consultar desde la instancia EC2. Al provenir las peticiones de una IP pública de AWS, la capa gratuita limitaba rápidamente el acceso respondiendo con un error (`RateLimited`). Como el microservicio `api-transacciones` está programado de forma resiliente, atrapaba este error de terceros y dejaba el país en blanco (`""`) para evitar que fallara la creación de la transacción en la base de datos. Se solucionó modificando el archivo `geolocation.go` para utilizar una API alternativa (`ipwho.is`) que es menos restrictiva con IPs de la nube, y luego construyendo y redesplegando la nueva versión de la imagen Docker en el clúster.
 
----
-
-# Parte 2 — Errores detectados en la revisión de la documentación
+## Errores detectados en la revisión de la documentación
 
 Revisión realizada el 2026-11-06 sobre `docs/ESPECIFICACION.md`, `docs/PLAN.md` y el repositorio, antes de implementar el pipeline.
 
@@ -37,28 +24,28 @@ Tipos de evidencia:
 - **Comprobado:** se ejecutó la herramienta o se consultó la fuente.
 - **Deducido:** surge del diseño documentado y todavía no se reprodujo en el pipeline.
 
-## E-01 — `web` frena el gate `iac-misconfig` por ejecutarse como root
+### E-01 — `web` frena el gate `iac-misconfig` por ejecutarse como root
 
 - **Problema:** la especificación solo exige workers no-root en `web`, y `web/Dockerfile` no declara `USER`. El gate bloquea hallazgos `CRITICAL` y `HIGH`.
 - **Evidencia (comprobado):** `trivy config` 0.76.2 sobre el repositorio informa `DS-0002 (HIGH): Specify at least 1 USER command in Dockerfile with non-root user as argument` en `web/Dockerfile`. También lo informa en `api-facturas/Dockerfile` y `api-transacciones/Dockerfile`, cuya corrección ya está prevista.
 - **Corrección:** declarar un `USER` no-root en `web/Dockerfile` y ajustar `web/entrypoint.sh`, que hoy escribe el certificado en `/etc/nginx/ssl`. También hay que dar permisos de escritura a las rutas de PID y temporales de NGINX y comprobar que pueda abrir el puerto `443`.
 - **Validación (Fase 1):** `trivy config` sin `DS-0002` en los 7 `Dockerfile`, `id -u` distinto de `0` en `web` y respuesta HTTPS correcta.
 
-## E-02 — La SCA no audita las dependencias de `api-tarjetas`
+### E-02 — La SCA no audita las dependencias de `api-tarjetas`
 
 - **Problema:** la Parte IV.1 (fila 5) indica que `trivy fs` audita `ApiTarjetas.csproj`, pero Trivy no analiza ese formato. El job termina en verde sin haber revisado el servicio.
 - **Evidencia (comprobado):** `trivy fs` 0.76.2 sobre `api-tarjetas/` devuelve `Results: []`. La [documentación de Trivy para .NET](https://github.com/aquasecurity/trivy/blob/main/docs/guide/coverage/language/dotnet.md) lista `*.deps.json`, `packages.config`, `*Packages.props` y `packages.lock.json`.
 - **Corrección:** agregar `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>` en `ApiTarjetas.csproj`, versionar `packages.lock.json` y corregir la fila 5.
 - **Validación (Fase 2):** `trivy fs` lista `api-tarjetas/packages.lock.json` como objetivo analizado.
 
-## E-03 — `trivy fs` puede fallar por límite de peticiones de Maven Central
+### E-03 — `trivy fs` puede fallar por límite de peticiones de Maven Central
 
 - **Problema:** al analizar `pom.xml`, Trivy consulta Maven Central. Si recibe un `429`, el job termina con error fatal y el gate falla por un motivo ajeno a las vulnerabilidades. El riesgo puede ser mayor desde la IP de salida compartida del laboratorio.
 - **Evidencia (comprobado):** al ejecutar `trivy fs` sobre el repositorio desde una IP particular: `FATAL Error remote Maven repository returned 429 Too Many Requests for https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/3.3.4/spring-boot-starter-parent-3.3.4.pom. Retry-After: 1758.`
 - **Corrección:** poblar el repositorio local de Maven con `mvn dependency:resolve` antes del escaneo, como indica el propio mensaje de Trivy. Un job previo, `resolve-maven-deps`, lo entrega a `sca-dependencies` como artifact, solo con los POM, y Trivy lo lee desde `$HOME/.m2`. `--offline-scan` solo no alcanza: sin repositorio local, `pom.xml` da 4 paquetes (solo las dependencias directas). Con el repositorio local da 74, igual que en modo online, así que `sca-dependencies` usa las dos cosas juntas y no consulta Maven Central (verificado en local el 2026-11-12).
 - **Validación (Fase 2):** `sca-dependencies` termina sin consultas fallidas a Maven Central y reporta las dependencias de `api-facturas`.
 
-## E-04 — La matriz de conectividad de la Fase 0 está incompleta
+### E-04 — La matriz de conectividad de la Fase 0 está incompleta
 
 - **Problema:** faltan destinos que el pipeline necesita y hay filas con el origen equivocado, por lo que la Fase 0 podría aprobarse y fallar después en la Fase 2.
 - **Evidencia (comprobado):**
@@ -68,7 +55,7 @@ Tipos de evidencia:
 - **Corrección:** agregar ambos destinos en la Parte V.1.A.2 y en el job de diagnóstico, y corregir los jobs asociados a `ghcr.io` y Docker Hub.
 - **Validación (Fase 0):** el pipeline de diagnóstico registra un resultado `RESULT:` para cada fila de la matriz corregida.
 
-## E-05 — A `scan-images` le faltan opciones de Trivy
+### E-05 — A `scan-images` le faltan opciones de Trivy
 
 - **Problema:** la especificación exige escanear desde el registry y no volver a descargar bases en el gate, pero no define las opciones necesarias:
   - Sin `--image-src remote`, Trivy intenta primero el daemon Docker si el job tiene acceso al socket, que en este entorno es compartido.
@@ -80,14 +67,14 @@ Tipos de evidencia:
 - **Corrección:** agregar `--image-src remote` y `--java-db-repository` al Paso A, y `--image-src remote` y `--skip-java-db-update` al Paso B de la Parte IV.2.
 - **Validación (Fase 2):** el log de `scan-images` de `api-facturas` no muestra una segunda descarga de bases en el Paso B y el escaneo funciona con la imagen ausente del daemon.
 
-## E-06 — Un pipeline de tag sobrescribe la imagen ya validada
+### E-06 — Un pipeline de tag sobrescribe la imagen ya validada
 
 - **Problema:** la especificación promete que la misma imagen inmutable pasa de `staging` a `production`. Sin embargo, un tag `v*` sobre un commit que ya corrió en `main` vuelve a construir la imagen y pisa el mismo `:$CI_COMMIT_SHORT_SHA`, tanto en `$CI_REGISTRY` como en Docker Hub. Lo mismo ocurre al reejecutar un pipeline.
 - **Evidencia (deducido):** Parte II.1 (disparo en `main` y en tags `v*`), Parte II.4 (cada corrida construye los 7 servicios) y Parte V.2.C (`promote-images`). Los tags de Docker Hub no son inmutables por sí mismos.
 - **Corrección:** un SHA corresponde a una sola imagen. `build-images` reutiliza la candidata si ya existe, también al reejecutar un pipeline. En un pipeline de tag, si no existe, falla con un mensaje claro. `promote-images` no vuelve a publicar un `:<sha>` existente y, en tags, solo agrega `:$CI_COMMIT_TAG`. Los controles, el escaneo y los live checks se ejecutan igual. Como consecuencia, reconstruir para incorporar un parche requiere un commit nuevo.
 - **Validación (Fase 4):** el digest de `docker.io/fededlv/<servicio>:<sha>` es el mismo antes y después del pipeline del tag.
 
-## E-07 — Pueden quedar credenciales en la VM compartida y en la EC2
+### E-07 — Pueden quedar credenciales en la VM compartida y en la EC2
 
 - **Problema:** `docker logout` no se ejecuta si falla un paso anterior:
   - En `deploy-staging`, si falla `docker compose pull`, la sesión queda abierta en la VM compartida. Si los grupos comparten usuario del sistema (a confirmar en la Fase 0), su configuración de Docker también sería compartida y `chmod 600` no aislaría los archivos `.env`.
@@ -99,7 +86,7 @@ Tipos de evidencia:
   - Si se confirma el usuario compartido, registrarlo como riesgo aceptado en `SEGURIDAD.md`.
 - **Validación (Fases 3 y 4):** forzar un fallo de `pull` y comprobar que no queda la credencial en la configuración de Docker de la VM ni de la EC2.
 
-## E-08 — El plan no se puede ejecutar en el orden escrito
+### E-08 — El plan no se puede ejecutar en el orden escrito
 
 - **Problema:**
   - La Etapa A despliega solo `web`, pero `deploy-staging` ejecuta `pull` y `up` de los 7 servicios, que todavía no tendrían imagen.
@@ -114,7 +101,7 @@ Tipos de evidencia:
 
 ---
 
-# Parte 2 — Errores encontrados durante la implementación
+## Errores encontrados durante la implementación
 
 Problemas reales que aparecieron al construir y ejecutar el pipeline, en orden cronológico. El detalle y los logs están en [`docs/evidencia/fase0-bitacora.md`](docs/evidencia/fase0-bitacora.md).
 
@@ -131,8 +118,10 @@ Problemas reales que aparecieron al construir y ejecutar el pipeline, en orden c
 | **I-09** | Un despliegue fallido deja el `.env` de la EC2 con el tag nuevo (bitácora §38) | El job copia `.env` antes del `pull` | Sin impacto mientras nadie ejecute `docker compose` a mano. Mejora no implementada: reemplazar el directorio recién cuando el `pull` termina bien |
 | **I-10** | `deploy-production` no conecta por SSH en una sesión nueva del Sandbox, y el script de sesión responde `401` (bitácora §39) | `EC2_IP` tenía la IP de la sesión anterior y el token de la API de GitLab estaba revocado | Token nuevo y ejecución del script al inicio de cada sesión |
 | **I-11** | `scan-images [api-facturas]` en rojo por `context deadline exceeded` (pipeline 16963, bitácora §42) | Trivy descarga la Java DB dentro del escaneo y ese tiempo cuenta contra el timeout de 5 minutos; con 7 scans descargando a la vez no alcanzó | `TRIVY_TIMEOUT: 15m` en `scan-images` (MR !64) |
+| **I-12** | `dast-staging` falla con `mkdir: /zap/wrk: Permission denied`, también como `uid=1000` (pipelines 17263 y 17269) | El daemon de `runner-without-dind` usa *userns-remap*: las capas de la imagen de ZAP quedan con dueño `166536` y ningún uid del contenedor es dueño de `/zap` | El job corre como root (`user: "0"`) solo en el contenedor descartable del escáner (`1e8904e`, MR !77). Detalle en [`docs/evidencia/mejoras/m02-dast/`](docs/evidencia/mejoras/m02-dast/README.md) |
+| **I-13** | `dast-staging` falla con `Connection refused` sin evaluar reglas (pipeline 17284) | El merge de otro MR disparó un pipeline de `develop` cuyo `deploy-staging` recreó el stack mientras ZAP escaneaba; `resource_group: staging` solo serializa `deploy-staging` | El gate falla cerrado y no se promueve nada. Se repitió el control sin otro pipeline sobre Staging (`17286`). Regla operativa: no mergear a `develop` mientras un pipeline usa Staging |
 
-## El error más interesante del sprint (I-05)
+### El error más interesante del sprint (I-05)
 
 El pipeline estaba en verde hasta `deploy-staging`, pero `db` quedaba vacía: sin las 5 bases y sin el usuario del healthcheck. No había ningún error en nuestro código. La imagen oficial de MariaDB arranca un servidor temporal para inicializar las bases y lo espera un tiempo fijo; en una VM compartida y cargada, ese tiempo no alcanzaba. El contenedor salía con error y, al reiniciarse por `restart: always`, encontraba el directorio de datos ya creado y salteaba la inicialización. **El impacto:** un reinicio "exitoso" dejaba la base inutilizable en silencio. Lo reprodujimos en local limitando la CPU a `0.1` y lo corregimos ampliando la espera, con un control en el build para enterarnos si la imagen base cambia ese bucle.
 

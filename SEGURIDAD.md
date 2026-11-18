@@ -294,4 +294,4 @@ Mitigaciones del socket compartido:
 | `api-tarjetas` | `$APP_UID` | `mcr.microsoft.com/dotnet/aspnet:10.0` | `packages.lock.json` versionado para que la SCA lo audite (`E-02`). |
 | `db` | `mysql` | `mariadb:11.8.9-ubi9` | Sin puertos publicados. Excepción temporal de `krb5-libs` hasta el 2026-11-27 (§5.1). |
 
-Los `SEGURIDAD.md` de `web`, `api-clientes`, `api-pagos`, `api-facturas` y `api-transacciones` son de la Parte 1. Para la Parte 2, este archivo es la referencia.
+Los documentos de seguridad por servicio de la Parte 1 están en [`docs/parte1/servicios/`](docs/parte1/servicios/). Para la Parte 2, este archivo es la referencia.
