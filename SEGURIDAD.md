@@ -38,6 +38,9 @@ El job `dast-staging` corre `zap-baseline.py` contra `https://docker-alumnos01:$
 - **Bloqueo (decisión `D-02`):** `promote-images` tiene `needs: [verify-staging, dast-staging]`. Una regla `FAIL` deja la imagen en Staging y no llega a Docker Hub ni a Producción.
 - **Reportes:** `reports/zap-report.html` y `reports/zap-report.json`, también cuando el job falla, con retención de 30 días.
 - **Verificado en local (2026-11-17):** con los headers, `FAIL-NEW: 0, WARN-NEW: 6, PASS: 62` y `exit 0`; con la imagen `web:8c87f4ce` (sin headers), `FAIL-NEW: 3` (`10020`, `10021`, `10035`) y `exit 1`.
+- **Verificado en CI (2026-11-18):** pipeline `17281` de `develop` en verde (`FAIL-NEW: 0`); control en rojo en `17286`, donde quitar `X-Content-Type-Options` dio `FAIL-NEW: 1` (`10021`) y dejó los 7 `promote-images` en `skipped`. Evidencia en [`docs/evidencia/mejoras/m02-dast/`](docs/evidencia/mejoras/m02-dast/README.md).
+- **El job corre como root:** en `runner-without-dind`, los archivos de la imagen de ZAP figuran con dueño remapeado (`166536`) y ningún usuario del contenedor puede escribir en `/zap` (pipelines `17263` y `17269`). Root solo aplica al contenedor descartable del escáner, no a las imágenes del stack.
+- **Limitación conocida, carrera sobre Staging:** `resource_group: staging` serializa solo `deploy-staging`. Si otro pipeline despliega Staging mientras `dast-staging` (o `verify-staging`) está corriendo, el escaneo pierde el destino y falla (`Connection refused`, pipeline `17284`). Falla cerrado: no se promueve nada, pero hay que relanzar. Mitigación: no mergear a `develop` mientras corre un pipeline que usa Staging.
 
 Diseño y criterios de aceptación en [`docs/MEJORAS.md`](docs/MEJORAS.md) §3.
 
