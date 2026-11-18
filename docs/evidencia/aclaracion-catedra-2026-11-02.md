@@ -2,8 +2,8 @@
 
 - **Emisor:** profesora a cargo del Trabajo Práctico.
 - **Fecha del mensaje:** 2026-11-02.
-- **Alcance:** Parte 2 del TP, puntos 1 y 4 del enunciado (`Enunciado-TP-Parte-2.md`).
-- **Guía mencionada:** el `.gitlab-ci.yml` enlazado en el mensaje se conserva como [`gitlab-ci-ejemplo.yml`](../../gitlab-ci-ejemplo.yml).
+- **Alcance:** Parte 2 del TP, puntos 1 y 4 del enunciado ([`Enunciado-TP-Parte-2.md`](../enunciado/Enunciado-TP-Parte-2.md)).
+- **Guía mencionada:** el `.gitlab-ci.yml` enlazado en el mensaje se conserva como [`gitlab-ci-ejemplo.yml`](../historico/gitlab-ci-ejemplo.yml).
 
 ## Mensaje textual
 

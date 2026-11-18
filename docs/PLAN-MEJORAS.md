@@ -128,7 +128,7 @@
 - [x] **Tarea M2.4 — Evidencia de M-02**
   - **Responsable:** `[CC]`
   - **Criterio de cumplimiento verificable:** `docs/evidencia/mejoras/m02-dast/README.md` con los números de pipeline y de job, el resumen del reporte de ZAP antes y después de los headers, y el control en rojo.
-  - **Cumplido el 2026-11-18:** [`docs/evidencia/mejoras/m02-dast/README.md`](evidencia/mejoras/m02-dast/README.md). Queda pendiente la parte de `verify-production` de M-02.4, que solo corre en `main`.
+  - **Cumplido el 2026-11-18:** [`docs/evidencia/mejoras/m02-dast/README.md`](evidencia/mejoras/m02-dast/README.md). La parte de `verify-production` de M-02.4 se cerró en el pipeline `17295` de `main` (`deploy-production` y `verify-production` en verde).
 
 **Puerta P2 (miércoles 2026-11-18, 12:00):** si M2.2 no está en verde en `develop`, se revierte el MR de M-02 y la mejora queda documentada como trabajo futuro. El control en rojo (M2.3) puede quedar sin hacer si no hay tiempo; en ese caso se aclara en la evidencia.
 
@@ -141,10 +141,11 @@
   - **Referencia:** `docs/MEJORAS.md` §4
   - **Criterio de cumplimiento verificable:** `docs/adr/ADR-008.md` con contexto, decisión (incluida D-03), alternativas (keyless, Notation, Docker Content Trust), consecuencias y los riesgos R-01 a R-04, en estado `Propuesto`.
 
-- [ ] **Tarea M3.2 — Material para la demo**
+- [x] **Tarea M3.2 — Material para la demo**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/MEJORAS.md` §6 (D-04)
   - **Criterio de cumplimiento verificable:** el material de la tarea 6.1 de [`docs/PLAN.md`](PLAN.md) incluye M-03 como próximo paso, con el diagrama de dónde se firma y dónde se verifica.
+  - **Cumplido el 2026-11-18:** [`DEMO_CTO.md`](presentacion/DEMO_CTO.md) Bloque 4 presenta la firma de imágenes como próximo paso, con el diagrama de dónde se firma (publicación en Docker Hub) y dónde se verifica (antes de conectarse a producción), y los riesgos `R-01` a `R-04` de `ADR-008`.
 
 La implementación de M-03 (claves, cambios en `promote-images` y `deploy-production`, criterios M-03.1 a M-03.4) queda para después de la entrega.
 
@@ -156,5 +157,5 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 |---|---|---|---|---|
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
-| **M2 — DAST** | `Completada` | `M2.4` | `develop` `17281` (`:b5bb1153`); rojo `17286`; restauración `17287` | Puerta P2 superada. M-02.1 a M-02.5 cumplidos; `verify-production` (M-02.4) se confirma en el próximo merge a `main`. Evidencia en [`docs/evidencia/mejoras/m02-dast/`](evidencia/mejoras/m02-dast/README.md) |
-| **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |
+| **M2 — DAST** | `Completada` | `M2.4` | `develop` `17281` (`:b5bb1153`); rojo `17286`; `main` `17295` (`:97ea8498`) | Puerta P2 superada. M-02.1 a M-02.5 cumplidos, incluida `verify-production` en `main`. Evidencia en [`docs/evidencia/mejoras/m02-dast/`](evidencia/mejoras/m02-dast/README.md) |
+| **M3 — Cosign (diseño)** | `Completada` | `M3.2` | [`docs/adr/ADR-008.md`](adr/ADR-008.md), [`DEMO_CTO.md`](presentacion/DEMO_CTO.md) | Solo diseño en esta entrega: `ADR-008` en estado `Propuesto` y presentado como próximo paso en la demo. La implementación queda para después de la entrega. |

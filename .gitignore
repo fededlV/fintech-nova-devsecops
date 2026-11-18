@@ -75,3 +75,11 @@ Thumbs.db
 # Reportes locales de escaneo (scripts/scan-baseline.sh, artifacts de CI)
 # ==========================================
 reports/
+
+# ==========================================
+# Local AI agent configuration (not part of the deliverable)
+# ==========================================
+CLAUDE.md
+AGENTS.md
+.claude/
+.atl/
