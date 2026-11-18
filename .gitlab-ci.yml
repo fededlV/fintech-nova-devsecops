@@ -584,7 +584,13 @@ verify-staging:
 # zap-baseline.py resolves -c, -r and -J under /zap/wrk/.
 dast-staging:
   stage: verify
-  image: zaproxy/zap-stable:2.17.0
+  # Pipeline 17263: the container did not run as the image user and could not
+  # create /zap/wrk (owned by zap, mode 755). Force zap's UID, which owns /zap
+  # and /home/zap, the only paths zap-baseline.py and ZAP write to.
+  image:
+    name: zaproxy/zap-stable:2.17.0
+    docker:
+      user: "1000"
   tags:
     - runner-without-dind
   needs:
@@ -595,6 +601,9 @@ dast-staging:
     action: verify
   script:
     - ': "${WEB_HTTPS_PORT:?WEB_HTTPS_PORT no definido}"'
+    # Diagnostic for the runner's user mapping; prints no secrets.
+    - id
+    - ls -ld /zap /home/zap
     - mkdir -p /zap/wrk reports
     - cp zap-rules.tsv /zap/wrk/zap-rules.tsv
     - |
