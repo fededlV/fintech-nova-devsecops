@@ -91,7 +91,7 @@
 
 ## Fase M2: DAST con OWASP ZAP (M-02)
 
-- [ ] **Tarea M2.1 — Política de reglas y headers de seguridad en NGINX**
+- [x] **Tarea M2.1 — Política de reglas y headers de seguridad en NGINX**
   - **Responsable:** `[CC]`
   - **Rama:** `feat/mejora-m02-dast` desde `develop`
   - **Referencia:** `docs/MEJORAS.md` §3.3 (con D-01 cerrada)
@@ -100,6 +100,7 @@
     2. Agregar los headers a `web/nginx/nginx.conf`.
     3. Reconstruir `web` en local, levantar el stack y repetir el baseline de M0.3 (con `Strict-Transport-Security "max-age=86400"`, ver `docs/MEJORAS.md` §3.3): no debe haber alertas de reglas `FAIL`, y la SPA y las 5 APIs deben seguir respondiendo `200`.
   - **Criterio de cumplimiento verificable:** baseline local sin hallazgos `FAIL`; `hadolint`, `trivy config` y `sast-semgrep` en local sin hallazgos nuevos sobre `web`.
+  - **Cumplido el 2026-11-17 (local):** stack con `web` reconstruida en el puerto `18443`; headers observados con `curl -kI`, SPA y 5 APIs en `200`; baseline con `zap-rules.tsv` → `FAIL-NEW: 0, WARN-NEW: 6, PASS: 62`, `exit 0` (66 s). Control negativo contra `web:8c87f4ce` → `FAIL-NEW: 3` (`10020`, `10021`, `10035`), `exit 1`. `hadolint` (solo `info` previos), `trivy config` y Semgrep `ERROR` sobre `web/` en `0`.
 
 - [ ] **Tarea M2.2 — Job `dast-staging` y dependencia de `promote-images`**
   - **Responsable:** `[CC]`
@@ -147,5 +148,5 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 |---|---|---|---|---|
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
-| **M2 — DAST** | `Pendiente` | — | — | Puerta P2: miércoles 2026-11-18, 12:00 |
+| **M2 — DAST** | `En curso` | `M2.1` | Rama `feat/mejora-m02-dast` | Puerta P2: miércoles 2026-11-18, 12:00 |
 | **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |
