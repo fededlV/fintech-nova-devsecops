@@ -1,6 +1,8 @@
 # Sprint Demo ante el CTO — FinTech Nova (Grupo 16)
 
-Material de apoyo para los 10 minutos de la demo. Duración objetivo: **8 min 30 s**, con 1 min 30 s de margen. Estructura y reglas en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) Parte VI.2: se habla de valor, riesgo e impacto, sin comandos ni teoría.
+Material de apoyo para los 10 minutos de la demo. Duración objetivo: **8 min 30 s**, con 1 min 30 s de margen. Estructura y reglas en [`docs/ESPECIFICACION.md`](../ESPECIFICACION.md) Parte VI.2: se habla de valor, riesgo e impacto, sin comandos ni teoría.
+
+**Slides de la presentación:** [Figma Slides](https://www.figma.com/slides/KW7YbHJJaB29RqF3P1qE9x).
 
 | Bloque | Tema | Tiempo | Pantalla |
 |---|---|---|---|
@@ -60,8 +62,8 @@ Las 14 restantes están en un mismo componente de la imagen de la base de datos.
 
 **El circuito bloqueando de verdad:**
 
-- Configuración insegura detectada por dos controles independientes: [pipeline 16984](capturas/parte2/pipeline-16984-security-gate-block.png).
-- Aplicación desplegada sin una protección del navegador: [pipeline 17286](capturas/parte2/pipeline-17286-dast-gate-block.png). La prueba falla y la publicación queda en espera.
+- Configuración insegura detectada por dos controles independientes: [pipeline 16984](../../capturas/parte2/pipeline-16984-security-gate-block.png).
+- Aplicación desplegada sin una protección del navegador: [pipeline 17286](../../capturas/parte2/pipeline-17286-dast-gate-block.png). La prueba falla y la publicación queda en espera.
 
 ---
 
@@ -102,7 +104,7 @@ Las 14 restantes están en un mismo componente de la imagen de la base de datos.
 
 - **Ejecución completa ya terminada:** el último pipeline de `main` con despliegue en producción. Se muestran las etapas en verde y los reportes descargables: vulnerabilidades, inventario de componentes y prueba de seguridad.
 - **En vivo:** solo se relanza la verificación de producción (unos segundos). Comprueba los 6 módulos por HTTPS y que el puerto inseguro 80 esté cerrado.
-- **Próximo paso — firma de imágenes:** hoy confiamos en que la imagen que se despliega es la que publicamos. El siguiente paso es comprobarlo criptográficamente: cada imagen se firma al publicarla, y producción se niega a desplegar una imagen sin firma válida. El diseño ya está aprobado ([`ADR-008`](docs/adr/ADR-008.md)) y se implementa después de la entrega para no tocar el circuito antes de la defensa.
+- **Próximo paso — firma de imágenes:** hoy confiamos en que la imagen que se despliega es la que publicamos. El siguiente paso es comprobarlo criptográficamente: cada imagen se firma al publicarla, y producción se niega a desplegar una imagen sin firma válida. El diseño ya está aprobado ([`ADR-008`](../adr/ADR-008.md)) y se implementa después de la entrega para no tocar el circuito antes de la defensa.
 
 ```mermaid
 flowchart LR
@@ -125,17 +127,17 @@ flowchart LR
 
 1. No se intenta levantar AWS en vivo.
 2. Se muestra Staging (`docker-alumnos01`) funcionando en la red del laboratorio.
-3. Se muestra el último pipeline completo en GitLab y las capturas de una misma sesión de AWS que ya están en el [`README.md`](README.md) (Tarea 5.4).
+3. Se muestra el último pipeline completo en GitLab y las capturas de una misma sesión de AWS que ya están en el [`README.md`](../../README.md) (Tarea 5.4).
 
 ## Fuentes de los datos
 
 | Dato | Fuente |
 |---|---|
-| Antes/Después de vulnerabilidades | [`docs/evidencia/fase5-antes-despues/`](docs/evidencia/fase5-antes-despues/README.md) |
-| Paralelismo (36 min 26 s → 9 min 35 s, si lo preguntan) | [`docs/evidencia/fase5-dag-vs-serie/`](docs/evidencia/fase5-dag-vs-serie/README.md) |
-| Rollback en 114 s | Job `112706`, [`docs/evidencia/fase0-bitacora.md`](docs/evidencia/fase0-bitacora.md) §41 |
+| Antes/Después de vulnerabilidades | [`docs/evidencia/fase5-antes-despues/`](../evidencia/fase5-antes-despues/README.md) |
+| Paralelismo (36 min 26 s → 9 min 35 s, si lo preguntan) | [`docs/evidencia/fase5-dag-vs-serie/`](../evidencia/fase5-dag-vs-serie/README.md) |
+| Rollback en 114 s | Job `112706`, [`docs/evidencia/fase0-bitacora.md`](../evidencia/fase0-bitacora.md) §41 |
 | Bloqueo por configuración insegura | Pipeline `16984`, `SEGURIDAD.md` §4.3 |
-| Inventario de componentes (M-01) | [`docs/evidencia/mejoras/m01-sbom/`](docs/evidencia/mejoras/m01-sbom/README.md) |
-| Prueba sobre la app desplegada (M-02) | [`docs/evidencia/mejoras/m02-dast/`](docs/evidencia/mejoras/m02-dast/README.md) |
+| Inventario de componentes (M-01) | [`docs/evidencia/mejoras/m01-sbom/`](../evidencia/mejoras/m01-sbom/README.md) |
+| Prueba sobre la app desplegada (M-02) | [`docs/evidencia/mejoras/m02-dast/`](../evidencia/mejoras/m02-dast/README.md) |
 | Pipeline en rojo sin cambios de código | `SEGURIDAD.md` §5.3 |
-| Firma de imágenes (M-03) | [`docs/adr/ADR-008.md`](docs/adr/ADR-008.md) |
+| Firma de imágenes (M-03) | [`docs/adr/ADR-008.md`](../adr/ADR-008.md) |

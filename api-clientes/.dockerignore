@@ -11,3 +11,4 @@ __pycache__/
 *.key
 Dockerfile
 *.md
+env.example

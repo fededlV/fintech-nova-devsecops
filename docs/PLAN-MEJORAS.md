@@ -145,7 +145,7 @@
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/MEJORAS.md` §6 (D-04)
   - **Criterio de cumplimiento verificable:** el material de la tarea 6.1 de [`docs/PLAN.md`](PLAN.md) incluye M-03 como próximo paso, con el diagrama de dónde se firma y dónde se verifica.
-  - **Cumplido el 2026-11-18:** [`DEMO_CTO.md`](../DEMO_CTO.md) Bloque 4 presenta la firma de imágenes como próximo paso, con el diagrama de dónde se firma (publicación en Docker Hub) y dónde se verifica (antes de conectarse a producción), y los riesgos `R-01` a `R-04` de `ADR-008`.
+  - **Cumplido el 2026-11-18:** [`DEMO_CTO.md`](presentacion/DEMO_CTO.md) Bloque 4 presenta la firma de imágenes como próximo paso, con el diagrama de dónde se firma (publicación en Docker Hub) y dónde se verifica (antes de conectarse a producción), y los riesgos `R-01` a `R-04` de `ADR-008`.
 
 La implementación de M-03 (claves, cambios en `promote-images` y `deploy-production`, criterios M-03.1 a M-03.4) queda para después de la entrega.
 
@@ -158,4 +158,4 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
 | **M2 — DAST** | `Completada` | `M2.4` | `develop` `17281` (`:b5bb1153`); rojo `17286`; `main` `17295` (`:97ea8498`) | Puerta P2 superada. M-02.1 a M-02.5 cumplidos, incluida `verify-production` en `main`. Evidencia en [`docs/evidencia/mejoras/m02-dast/`](evidencia/mejoras/m02-dast/README.md) |
-| **M3 — Cosign (diseño)** | `Completada` | `M3.2` | [`docs/adr/ADR-008.md`](adr/ADR-008.md), [`DEMO_CTO.md`](../DEMO_CTO.md) | Solo diseño en esta entrega: `ADR-008` en estado `Propuesto` y presentado como próximo paso en la demo. La implementación queda para después de la entrega. |
+| **M3 — Cosign (diseño)** | `Completada` | `M3.2` | [`docs/adr/ADR-008.md`](adr/ADR-008.md), [`DEMO_CTO.md`](presentacion/DEMO_CTO.md) | Solo diseño en esta entrega: `ADR-008` en estado `Propuesto` y presentado como próximo paso en la demo. La implementación queda para después de la entrega. |

@@ -1,5 +1,6 @@
-# TP 2026 — DevOps — Grupo 16
-### CI/CD, DevSecOps y despliegue de microservicios en AWS EC2 — *FinTech Nova*
+# FinTech Nova — CI/CD y DevSecOps
+
+**TP 2026 · Desarrollo y Operaciones (DevOps) · UTN FRC · Grupo 16**
 
 | Integrante | Legajo |
 |---|---|
@@ -8,28 +9,122 @@
 | López Mora, Francisco | 96274 |
 | Alfonso, Francisco | 96742 |
 
+FinTech Nova es una plataforma bancaria de microservicios políglota: un frontend y 5 APIs en Python, Node.js, Java, Go y .NET sobre una base MariaDB compartida. En la [Parte 1](docs/parte1/README.md) el stack se dockerizó y se desplegó a mano en AWS EC2 con un script local. En esta **Parte 2**, un pipeline de GitLab automatiza todo el ciclo: cada cambio pasa por controles de seguridad, se construye y escanea una sola vez, se prueba en **Staging** y la misma imagen se promueve a **Producción**.
+
+```
+Evento → Controles estáticos → Build → Scan → Staging (deploy + verify + DAST) → Promoción → Producción (deploy + verify)
+```
+
+**Accesos rápidos:** [Pipelines](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines) · [Environments](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/environments) · [Docker Hub `fededlv`](https://hub.docker.com/u/fededlv) · [Seguridad](SEGURIDAD.md) · [Errores](ERRORES.md) · [AWS EC2](AWS_EC2.md) · [Sprint Demo](docs/presentacion/DEMO_CTO.md)
+
 ---
 
-# Parte 2 — CI/CD y DevSecOps
+## Índice
 
-Un pipeline de GitLab reemplaza al `deploy.sh` manual de la Parte 1: cada commit pasa por controles de seguridad, se construye y escanea una sola vez, se despliega en **Staging** (`docker-alumnos01`) y la misma imagen se promueve a Docker Hub y a **Producción** (AWS EC2).
+1. [Arquitectura](#1-arquitectura)
+2. [Pipeline](#2-pipeline)
+3. [Seguridad integrada](#3-seguridad-integrada)
+4. [Mejoras respecto de la Parte 1](#4-mejoras-respecto-de-la-parte-1)
+5. [Operación](#5-operación)
+6. [Resultados medidos](#6-resultados-medidos)
+7. [Evidencia](#7-evidencia)
+8. [Estructura del repositorio](#8-estructura-del-repositorio)
+9. [Documentación](#9-documentación)
 
-### Pipeline
+---
 
+## 1. Arquitectura
+
+### Entornos y promoción de imágenes
+
+La imagen se construye **una sola vez** por commit. Staging y Producción ejecutan exactamente la misma imagen (mismo digest), identificada por el SHA corto del commit.
+
+```mermaid
+flowchart TB
+    DEV(["Equipo<br>push / merge request"]) --> GL["GitLab LabSys<br>repositorio + CI/CD"]
+
+    subgraph LAB ["Red del laboratorio UTN FRC"]
+        GL --> RUN["Runner runner-without-dind<br>controles · build · scan · promote · deploy prod"]
+        RUN -->|"push &lt;servicio&gt;-grupo16:&lt;sha&gt;"| REG[("Registry del laboratorio<br>$CI_REGISTRY")]
+        RUN_STG["Runner ssh-docker-alumnos01"] -->|"pull"| REG
+        RUN_STG -->|"docker compose up"| STG["STAGING<br>VM docker-alumnos01 :8416"]
+        RUN -->|"verify + DAST (ZAP)"| STG
+    end
+
+    subgraph CLOUD ["Internet"]
+        RUN -->|"promote &lt;servicio&gt;:&lt;sha&gt;<br>(sin :latest)"| DH[("Docker Hub<br>docker.io/fededlv")]
+        subgraph AWS ["PRODUCCIÓN — AWS Academy Sandbox"]
+            SG["Security Group<br>443 público · 22 solo IP del laboratorio · 80 cerrado"] --> EC2["EC2 t3.medium<br>web + 5 APIs + MariaDB"]
+        end
+        RUN ==>|"deploy por SSH"| EC2
+        EC2 -.->|"pull con token de solo lectura"| DH
+        RUN ==>|"verify HTTPS :443 y :80 cerrado"| SG
+    end
 ```
-static (13 jobs) ──► build-images (x7) ──► scan-images (x7) ──► deploy-staging ──► verify-staging ──► dast-staging ──► promote-images (x7) ──► deploy-production ──► verify-production
+
+### Aplicación
+
+`web` (NGINX) es el único punto de entrada y solo escucha HTTPS en `:443`. Las APIs y la base no publican puertos.
+
+```mermaid
+flowchart LR
+    U(["Usuario"]) -->|"HTTPS :443"| WEB["web<br>Vite + NGINX<br>TLS en runtime"]
+    WEB -->|"/api/clientes"| C["api-clientes<br>Python · Flask"]
+    WEB -->|"/api/pagos"| P["api-pagos<br>Node.js · Express"]
+    WEB -->|"/api/facturas"| F["api-facturas<br>Java · Spring Boot"]
+    WEB -->|"/api/transacciones"| T["api-transacciones<br>Go"]
+    WEB -->|"/api/tarjetas"| TJ["api-tarjetas<br>.NET Minimal API"]
+    C & P & F & T & TJ --> DB[("db · MariaDB 11.8<br>5 bases lógicas")]
+    P -.->|"tipo de cambio"| EXT1["open.er-api.com"]
+    T -.->|"geolocalización"| EXT2["ipwho.is"]
 ```
+
+| Servicio | Stack | Imagen final | Usuario |
+|---|---|---|---|
+| `web` | Vite + NGINX | `nginx:1.30-alpine` | `nginx` |
+| `api-clientes` | Python 3.12 / Flask | `python:3.12-slim` | `appuser` |
+| `api-pagos` | Node.js 24 / Express | `node:24-alpine` | `node` |
+| `api-facturas` | Java 21 / Spring Boot | `eclipse-temurin:21-jre-alpine` | `appuser` |
+| `api-transacciones` | Go 1.27 | `alpine:3.24` | `appuser` |
+| `api-tarjetas` | .NET 10 / Minimal API | `mcr.microsoft.com/dotnet/aspnet:10.0` | `$APP_UID` |
+| `db` | MariaDB | `mariadb:11.8.9-ubi9` | `mysql` |
+
+---
+
+## 2. Pipeline
+
+Definido en [`.gitlab-ci.yml`](.gitlab-ci.yml). Los jobs usan `needs:`, así que el pipeline es un **DAG**: los controles estáticos corren en paralelo entre sí, las 7 imágenes se construyen y escanean en paralelo (`parallel: matrix`) y cada servicio avanza en cuanto termina lo que necesita.
+
+```mermaid
+flowchart LR
+    subgraph STATIC ["static · 13 jobs en paralelo"]
+        direction TB
+        Q["Calidad<br>lint-yaml · lint-dockerfiles<br>lint-code x6"]
+        S1["🔒 secret-detection<br>Gitleaks"]
+        S2["🔒 sast-semgrep<br>Semgrep"]
+        S3["🔒 sca-dependencies<br>Trivy fs"]
+        S4["🔒 iac-misconfig<br>Trivy config"]
+    end
+    STATIC --> BUILD["build-images x7<br>registry del laboratorio"]
+    BUILD --> SCAN["🔒 scan-images x7<br>Trivy + SBOM"]
+    SCAN --> DEP_S["deploy-staging"]
+    DEP_S --> VER_S["verify-staging<br>HTTPS x6"]
+    VER_S --> DAST["🔒 dast-staging<br>OWASP ZAP"]
+    DAST --> PROMO["promote-images x7<br>Docker Hub"]
+    PROMO --> DEP_P["deploy-production<br>EC2 por SSH"]
+    DEP_P --> VER_P["verify-production<br>HTTPS x6 + :80 cerrado"]
+```
+
+🔒 = control de seguridad. Todos son **bloqueantes**: ninguno usa `allow_failure`.
 
 | Etapa | Jobs | Qué hace |
 |---|---|---|
-| `static` | `lint-yaml`, `lint-dockerfiles`, `lint-code` (x6), `secret-detection`, `sast-semgrep`, `resolve-maven-deps`, `sca-dependencies`, `iac-misconfig` | Linters del stack, Gitleaks, Semgrep, Hadolint y Trivy sobre dependencias y `Dockerfile`. Si uno falla, no se construye nada. |
-| `build` | `build-images` (x7) | Construye cada servicio con su propio contexto y lo publica en el registry del laboratorio como `<servicio>-grupo16:<sha>`. Si la imagen de ese SHA ya existe, la reutiliza. |
-| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo, SBOM CycloneDX (`reports/sbom-<servicio>.cdx.json`) y gate `CRITICAL`/`HIGH` con parche. |
-| `deploy` / `verify` | `deploy-staging`, `verify-staging`, `dast-staging` | Despliega el stack en `docker-alumnos01`, comprueba `/` y las 5 APIs por HTTPS y corre el baseline pasivo de OWASP ZAP (`reports/zap-report.html`). Una regla `FAIL` de `zap-rules.tsv` bloquea la promoción. |
+| `static` | `lint-yaml`, `lint-dockerfiles`, `lint-code` (x6), `secret-detection`, `sast-semgrep`, `resolve-maven-deps`, `sca-dependencies`, `iac-misconfig` | Linters de cada lenguaje, política del compose, secretos, SAST, dependencias y `Dockerfile`. Si uno falla, no se construye nada. |
+| `build` | `build-images` (x7) | Construye cada servicio con su propio contexto y lo publica como `$CI_REGISTRY/<servicio>-grupo16:<sha>`. Si la imagen de ese SHA ya existe, la reutiliza. |
+| `scan` | `scan-images` (x7) | Trivy sobre la imagen publicada: reporte completo, SBOM CycloneDX y gate `CRITICAL`/`HIGH` con parche. |
+| `deploy` / `verify` | `deploy-staging`, `verify-staging`, `dast-staging` | Despliega en `docker-alumnos01`, comprueba `/` y las 5 APIs por HTTPS y corre el baseline pasivo de OWASP ZAP. |
 | `promote` | `promote-images` (x7) | Copia la misma imagen a `docker.io/fededlv/<servicio>:<sha>` (y `:<tag>` en un `v*`). Nunca `:latest`. |
-| `production` / `verify-production` | `deploy-production`, `verify-production` | Despliega por SSH en la EC2 y comprueba las 5 APIs por HTTPS y que el puerto `80` esté cerrado. |
-
-Los jobs usan `needs:`, así que el pipeline es un DAG: cada servicio avanza en cuanto termina lo que necesita. Diagramas completos en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md), Parte III.
+| `production` / `verify-production` | `deploy-production`, `verify-production` | Despliega por SSH en la EC2, comprueba las 5 APIs por HTTPS y que el puerto `80` esté cerrado. |
 
 ### Qué corre en cada caso
 
@@ -40,53 +135,134 @@ Los jobs usan `needs:`, así que el pipeline es un DAG: cada servicio avanza en 
 | Push a `main` | Lo anterior + `promote-images`; `deploy-production` queda **manual** (botón *Play*) |
 | Tag `v*` (protegido) | Igual que `main`, con `deploy-production` automático |
 
-### Entornos
+`develop` y `main` son ramas protegidas; los cambios se integran por merge request.
+
+---
+
+## 3. Seguridad integrada
+
+| Categoría | Herramienta | Política |
+|---|---|---|
+| Secretos | Gitleaks (todo el historial) | Corta ante cualquier hallazgo |
+| SAST | Semgrep | Corta en severidad `ERROR` |
+| Dependencias (SCA) | Trivy `fs` | Corta en `CRITICAL`/`HIGH` con parche |
+| Infraestructura como código | Trivy `config` + `scripts/validate-compose-policy.sh` | Corta en `CRITICAL`/`HIGH`; el script exige en el compose un solo puerto publicado (`443`), sin `80`, sin tags fijos, sin `privileged`, con healthcheck y límites de recursos |
+| Imágenes | Trivy `image` + SBOM CycloneDX | Corta en `CRITICAL`/`HIGH` con parche; las excepciones vencen ([`.trivyignore.yaml`](.trivyignore.yaml)) |
+| Aplicación en ejecución (DAST) | OWASP ZAP baseline contra Staging | Corta ante una regla `FAIL` de [`zap-rules.tsv`](zap-rules.tsv); nunca se escanea Producción |
+
+Los secretos viven solo en variables de CI/CD enmascaradas y protegidas, con alcance por entorno. El login a los registries usa `--password-stdin` y `docker logout` aunque el despliegue falle. El detalle de herramientas, hallazgos, excepciones y riesgos aceptados está en [`SEGURIDAD.md`](SEGURIDAD.md).
+
+---
+
+## 4. Mejoras respecto de la Parte 1
+
+### Oportunidades de mejora de la Parte 1
+
+| Mejora propuesta en la Parte 1 | Estado | Cómo se resolvió |
+|---|---|---|
+| CI/CD con build, escaneo y push automático | ✅ Implementada | Pipeline de GitLab con 6 categorías de controles bloqueantes |
+| Tags inmutables por commit | ✅ Implementada | `:<sha>` en ambos registries; un SHA corresponde a una sola imagen y nunca se publica `:latest` ([`ADR-005`](docs/adr/ADR-005.md)) |
+| Usuario no-root en todas las imágenes | ✅ Implementada | Las 7 imágenes declaran `USER` no-root, incluidas `web`, `api-facturas` y `api-transacciones` |
+| Healthchecks en el compose | ✅ Implementada | `healthcheck` en los 7 servicios y `depends_on: condition: service_healthy`; el deploy espera con `up --wait` |
+| Gestor de secretos en lugar de copiar `.env` a mano | 🟡 Parcial | Los `.env` se generan en el job a partir de variables de CI/CD enmascaradas; no hay un gestor externo como AWS Secrets Manager |
+| Certificado de una CA real | ⏳ Pendiente | Requiere un dominio propio; la IP de la EC2 cambia en cada sesión del Sandbox |
+| Desacoplar la base de datos | ⏳ Pendiente | Sigue una instancia de MariaDB con 5 bases ([`M-04`](docs/MEJORAS.md) propone usuarios por servicio) |
+
+Además, se actualizaron los runtimes a versiones con soporte vigente (Go, Node.js, .NET, Python, NGINX y Alpine), cada servicio se construye con su propio contexto y la verificación del despliegue pasó del script local a jobs del pipeline.
+
+### Mejoras opcionales de la Parte 2
+
+| Mejora | Estado | Evidencia |
+|---|---|---|
+| **M-01** SBOM CycloneDX por imagen | ✅ Implementada | [`docs/evidencia/mejoras/m01-sbom/`](docs/evidencia/mejoras/m01-sbom/README.md) |
+| **M-02** DAST con OWASP ZAP contra Staging | ✅ Implementada | [`docs/evidencia/mejoras/m02-dast/`](docs/evidencia/mejoras/m02-dast/README.md) |
+| **M-03** Firma de imágenes con Cosign | 📐 Diseñada | [`ADR-008`](docs/adr/ADR-008.md) |
+
+Las mejoras registradas para entregas futuras (`M-04` a `M-10`) están en [`docs/MEJORAS.md`](docs/MEJORAS.md).
+
+---
+
+## 5. Operación
 
 | | Staging | Producción |
 |---|---|---|
 | Host | VM del laboratorio `docker-alumnos01` (compartida) | EC2 `t3.medium` del Sandbox de AWS Academy |
-| Registry | `$CI_REGISTRY` (laboratorio), `<servicio>-grupo16:<sha>` | Docker Hub, `docker.io/fededlv/<servicio>:<sha>` |
-| Acceso | `https://docker-alumnos01:8416` (red del laboratorio) | `https://<IP pública de la sesión>` (`:443`) |
+| Registry | `$CI_REGISTRY/<servicio>-grupo16:<sha>` | `docker.io/fededlv/<servicio>:<sha>` |
+| Acceso | `https://docker-alumnos01:8416` (red del laboratorio) | `https://<IP pública de la sesión>` |
 | Variables | Alcance `staging` en GitLab | Alcance `production`; `EC2_IP` y `SSH_PRIVATE_KEY` cambian en cada sesión |
 
 ### Desplegar en producción
 
-1. Iniciar la sesión del Sandbox y la EC2.
-2. Actualizar `EC2_IP` y `SSH_PRIVATE_KEY` en GitLab: `scripts/actualizar-variables-sesion.sh <IP> <ruta a vockey.pem>` (necesita `GITLAB_API_TOKEN` en el entorno local).
+1. Iniciar la sesión del Sandbox y lanzar la EC2 (configuración en [`AWS_EC2.md`](AWS_EC2.md)).
+2. Actualizar las variables de la sesión: `scripts/actualizar-variables-sesion.sh <IP> <ruta a vockey.pem>` (necesita `GITLAB_API_TOKEN` en el entorno local).
 3. En el pipeline de `main`, accionar `deploy-production`. `verify-production` corre a continuación.
 
-**Rollback:** Operate → Environments → `production` → *Rollback* sobre un despliegue anterior. GitLab vuelve a ejecutar el `deploy-production` de ese pipeline con su SHA (probado en la Tarea 4.4: job 112706).
+El job deja la instancia lista desde cero: instala Docker y el plugin de Compose si faltan, copia la configuración y levanta el stack.
 
-### Resultados medidos
+### Rollback
+
+Operate → Environments → `production` → *Rollback* sobre un despliegue anterior. GitLab vuelve a ejecutar el `deploy-production` de ese pipeline con su SHA. Se probó en la Tarea 4.4 ([job 112706](capturas/parte2/deploy-production-112706-passed.jpg)).
+
+### Levantar el stack localmente
+
+```sh
+cp .env.example .env              # completar IMAGE_TAG con un SHA publicado
+cp envs/db.env.example envs/db.env
+cp envs/env.example envs/api-clientes.env   # repetir para cada API
+docker compose up -d --wait
+```
+
+---
+
+## 6. Resultados medidos
 
 | Medición | Resultado | Evidencia |
 |---|---|---|
 | Vulnerabilidades, Parte 1 → Parte 2 (misma fecha y DB de Trivy) | `CRITICAL`: 28 → 0. `CRITICAL` + `HIGH` con parche: 339 → 14 (excepción temporal documentada) | [`SEGURIDAD.md`](SEGURIDAD.md) §4.2 |
 | Duración del pipeline, DAG frente a serie | 9 min 35 s contra 36 min 26 s (−74 %) | [`docs/evidencia/fase5-dag-vs-serie/`](docs/evidencia/fase5-dag-vs-serie/README.md) |
 | Bloqueo ante una configuración insegura | `web` como root: `iac-misconfig` y `sast-semgrep` en rojo, ninguna imagen construida | [`SEGURIDAD.md`](SEGURIDAD.md) §4.3 |
+| Bloqueo ante un hallazgo de DAST | `web` sin el header `X-Content-Type-Options`: `dast-staging` en rojo y `promote-images` sin ejecutar | [`docs/evidencia/mejoras/m02-dast/`](docs/evidencia/mejoras/m02-dast/README.md) |
 
-### Evidencia de Producción
+---
+
+## 7. Evidencia
 
 Todas las capturas son de una única sesión del Sandbox (instancia `i-06122946b026b03ec`, IP `32.201.1.30`) y del [pipeline 16993](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines/16993) de `main` (`8c87f4ce`). Detalle de la instancia en [`AWS_EC2.md`](AWS_EC2.md).
 
-**Pipeline completo en verde** (las capturas del grafo se tomaron antes de recargar la página tras accionar `deploy-production`, por eso la insignia dice `Blocked`; la lista de pipelines lo muestra como `Passed`):
+### Pipeline completo en verde
+
+Las capturas del grafo se tomaron antes de recargar la página tras accionar `deploy-production`; por eso la insignia dice `Blocked`. La lista de pipelines lo muestra como `Passed`.
 
 ![Pipeline 16993: static, build, scan, deploy](capturas/parte2/5.4-pipeline-16993-passed-1-32-201-1-30.png)
 ![Pipeline 16993: verify, promote, production, verify-production](capturas/parte2/5.4-pipeline-16993-passed-2-32-201-1-30.png)
 
-**Artifacts descargables** (reportes de los controles y de los escaneos):
+### Artifacts descargables
+
+Reportes de los controles y de los escaneos:
 
 ![Artifacts del pipeline 16993](capturas/parte2/5.4-pipeline-16993-artifacts-1-32-201-1-30.png)
 ![Artifacts del pipeline 16993 (cont.)](capturas/parte2/5.4-pipeline-16993-artifacts-2-32-201-1-30.png)
 ![Artifacts del pipeline 16993 (cont.)](capturas/parte2/5.4-pipeline-16993-artifacts-3-32-201-1-30.png)
 
-**Imágenes en `$CI_REGISTRY`** (log de `build-images` publicando `<servicio>-grupo16:8c87f4ce`): [api-clientes](capturas/parte2/5.4-ci-registry-build-api-clientes-32-201-1-30.png) · [api-pagos](capturas/parte2/5.4-ci-registry-build-api-pagos-32-201-1-30.png) · [api-facturas](capturas/parte2/5.4-ci-registry-build-api-facturas-32-201-1-30.png) · [api-transacciones](capturas/parte2/5.4-ci-registry-build-api-transacciones-32-201-1-30.png) · [api-tarjetas](capturas/parte2/5.4-ci-registry-build-api-tarjetas-32-201-1-30.png) · [db](capturas/parte2/5.4-ci-registry-build-db-32-201-1-30.png) · [web](capturas/parte2/5.4-ci-registry-build-web-32-201-1-30.png)
+### Imágenes publicadas
 
-**Imágenes en Docker Hub** (`fededlv/<servicio>:8c87f4ce`): [api-clientes](capturas/parte2/5.4-dockerhub-api-clientes-32-201-1-30.png) · [api-pagos](capturas/parte2/5.4-dockerhub-api-pagos-32-201-1-30.png) · [api-facturas](capturas/parte2/5.4-dockerhub-api-facturas-32-201-1-30.png) · [api-transacciones](capturas/parte2/5.4-dockerhub-api-transacciones-32-201-1-30.png) · [api-tarjetas](capturas/parte2/5.4-dockerhub-api-tarjetas-32-201-1-30.png) · [db](capturas/parte2/5.4-dockerhub-db-32-201-1-30.png) · [web](capturas/parte2/5.4-dockerhub-web-32-201-1-30.png)
+| Servicio | Registry del laboratorio (`<servicio>-grupo16:8c87f4ce`) | Docker Hub (`fededlv/<servicio>:8c87f4ce`) |
+|---|---|---|
+| `api-clientes` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-api-clientes-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-api-clientes-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/api-clientes) |
+| `api-pagos` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-api-pagos-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-api-pagos-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/api-pagos) |
+| `api-facturas` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-api-facturas-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-api-facturas-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/api-facturas) |
+| `api-transacciones` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-api-transacciones-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-api-transacciones-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/api-transacciones) |
+| `api-tarjetas` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-api-tarjetas-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-api-tarjetas-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/api-tarjetas) |
+| `db` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-db-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-db-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/db) |
+| `web` | [log de `build-images`](capturas/parte2/5.4-ci-registry-build-web-32-201-1-30.png) | [captura](capturas/parte2/5.4-dockerhub-web-32-201-1-30.png) · [repositorio](https://hub.docker.com/r/fededlv/web) |
 
-**Consola de AWS EC2:** [resumen](capturas/parte2/5.4-ec2-summary-32-201-1-30.png) · [red](capturas/parte2/5.4-ec2-networking-32-201-1-30.png) · [Security Group](capturas/parte2/5.4-ec2-security-32-201-1-30.png)
+### AWS EC2
 
-**Los 5 ABM por HTTPS en `https://32.201.1.30`** (con la [advertencia del certificado autofirmado](capturas/parte2/5.4-tls-warning-32-201-1-30.png)):
+[Resumen de la instancia](capturas/parte2/5.4-ec2-summary-32-201-1-30.png) · [Red](capturas/parte2/5.4-ec2-networking-32-201-1-30.png) · [Security Group](capturas/parte2/5.4-ec2-security-32-201-1-30.png)
+
+### Aplicación funcionando en `https://32.201.1.30`
+
+Los 5 ABM por HTTPS (con la [advertencia esperada del certificado autofirmado](capturas/parte2/5.4-tls-warning-32-201-1-30.png)):
 
 ![Clientes](capturas/parte2/5.4-web-clientes-32-201-1-30.png)
 ![Pagos](capturas/parte2/5.4-web-pagos-32-201-1-30.png)
@@ -94,306 +270,53 @@ Todas las capturas son de una única sesión del Sandbox (instancia `i-06122946b
 ![Transacciones](capturas/parte2/5.4-web-transacciones-32-201-1-30.png)
 ![Tarjetas](capturas/parte2/5.4-web-tarjetas-32-201-1-30.png)
 
-**Rollback** (Tarea 4.4, sesión anterior): [historial del entorno](capturas/parte2/production-environments-rollback.jpg) · [job 112706](capturas/parte2/deploy-production-112706-passed.jpg)
+### Rollback
 
-### Documentación de la Parte 2
-
-- 🔒 [`SEGURIDAD.md`](SEGURIDAD.md): herramientas, políticas de bloqueo, excepciones, riesgos aceptados y manejo de secretos.
-- 🛠️ [`ERRORES.md`](ERRORES.md): errores de la documentación (E-01 a E-08) y errores reales de la implementación (I-01 a I-11).
-- ☁️ [`AWS_EC2.md`](AWS_EC2.md): instancia de producción.
-- 📐 [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md): especificación técnica, diagramas y respuestas a las preguntas de la consigna (Parte VI.1).
-- 🗂️ [`docs/adr/`](docs/adr/): decisiones de arquitectura (`ADR-001` a `ADR-007`).
-- ✅ [`docs/PLAN.md`](docs/PLAN.md) y [`docs/evidencia/`](docs/evidencia/): plan de tareas y evidencia de cada una.
+Tarea 4.4, sesión anterior: [historial del entorno](capturas/parte2/production-environments-rollback.jpg) · [job 112706](capturas/parte2/deploy-production-112706-passed.jpg)
 
 ---
 
-# Parte 1 — Dockerización y despliegue manual
+## 8. Estructura del repositorio
+
+```
+.
+├── .gitlab-ci.yml            Pipeline de CI/CD
+├── docker-compose.yml        Stack parametrizado por registry y tag
+├── .env.example              Variables del compose (registry, tag, puertos)
+├── envs/                     Plantillas de variables por servicio
+├── web/  api-*/  db/         Código y Dockerfile de cada servicio
+├── scripts/                  Política del compose, limpieza, variables de sesión y despliegue remoto (con tests)
+├── capturas/                 Evidencia gráfica (parte1/ y parte2/)
+├── docs/
+│   ├── ESPECIFICACION.md     Especificación técnica y respuestas de la consigna
+│   ├── MEJORAS.md            Mejoras opcionales
+│   ├── PLAN.md               Plan de tareas del camino mínimo
+│   ├── PLAN-MEJORAS.md       Plan de tareas de las mejoras
+│   ├── adr/                  Decisiones de arquitectura (ADR-001 a ADR-008)
+│   ├── evidencia/            Evidencia de cada tarea y bitácora
+│   ├── presentacion/         Material de la Sprint Demo
+│   ├── parte1/               Documentación de la Parte 1
+│   ├── enunciado/            Consigna de la Parte 2
+│   └── historico/            Documentos de análisis originales
+├── SEGURIDAD.md
+├── ERRORES.md
+└── AWS_EC2.md
+```
+
+Los archivos de configuración de las herramientas están en la raíz: [`.yamllint.yml`](.yamllint.yml), [`.hadolint.yaml`](.hadolint.yaml), [`.gitleaksignore`](.gitleaksignore), [`.trivyignore.yaml`](.trivyignore.yaml) y [`zap-rules.tsv`](zap-rules.tsv).
 
 ---
 
-## 📑 Índice
+## 9. Documentación
 
-1. [Introducción](#1-introducción)
-2. [Arquitectura desplegada](#2-arquitectura-desplegada)
-3. [Microservicios](#3-microservicios)
-4. [Dockerización](#4-dockerización)
-5. [Orquestación con docker-compose](#5-orquestación-con-docker-compose)
-6. [HTTPS y certificado TLS](#6-https-y-certificado-tls)
-7. [Gestión de secretos](#7-gestión-de-secretos)
-8. [Despliegue en AWS EC2](#8-despliegue-en-aws-ec2)
-9. [Automatización (scripts)](#9-automatización-scripts)
-10. [Evidencia de funcionamiento](#10-evidencia-de-funcionamiento)
-11. [Preguntas teóricas](#11-preguntas-teóricas)
-12. [Posibles mejoras](#12-posibles-mejoras)
-13. [Imágenes en Docker Hub y documentación](#13-imágenes-en-docker-hub-y-documentación)
-
----
-
-## 1. Introducción
-
-El proyecto consistió en **dockerizar, orquestar y desplegar** una arquitectura de microservicios políglota para *FinTech Nova*, sin modificar la lógica de negocio.
-
-El stack tiene:
-- **1 frontend** (`web`): Vite + NGINX, única puerta de entrada, solo por **HTTPS**.
-- **5 APIs** en lenguajes distintos: Python, Node.js, Java, Go y .NET.
-- **1 base de datos** MariaDB: un solo contenedor con **5 bases** (una por API).
-
-Todo corre en **una única instancia EC2** (`t3.medium`, Amazon Linux 2023). Las imágenes se bajan de **Docker Hub**, ninguna se buildea en la EC2.
-
-### Decisiones de diseño principales
-
-| Decisión | Por qué |
+| Documento | Contenido |
 |---|---|
-| TLS termina en NGINX (`web`) | Un solo punto de entrada cifrado. Las APIs hablan HTTP puro dentro de la red Docker. |
-| Certificado generado en **runtime** | La clave privada no queda embebida en la imagen pública de Docker Hub. |
-| Secretos en archivos `.env` (`env_file`) | Nada hardcodeado en el código ni en el compose. Los `.env` están en `.gitignore`. |
-| Una sola instancia de MariaDB | Ahorra RAM/CPU en una EC2 chica. Se inicializa sola con `db/init-scripts/`. |
-| Builds multistage | Las imágenes finales llevan solo el runtime y el artefacto, no el SDK. |
-| Límites de recursos por servicio | 7 contenedores en 4 GB de RAM: el heap de la JVM se limita con `-Xmx256m`. |
-
----
-
-## 2. Arquitectura desplegada
-
-```mermaid
-flowchart TD
-    Internet(["Internet (usuarios)"]) -->|"HTTPS :443"| SG
-
-    subgraph EC2 ["AWS EC2 t3.medium — Amazon Linux 2023"]
-        SG["Security Group tp-devops-https<br>22: solo IP del grupo<br>443: 0.0.0.0/0<br>80: CERRADO"] --> NGINX
-
-        subgraph NET ["Red Docker: tp-network (bridge)"]
-            NGINX["web<br>NGINX + Vite<br>TLS self-signed (runtime)"]
-
-            NGINX -->|"/api/clientes"| C["api-clientes<br>Python Flask"]
-            NGINX -->|"/api/pagos"| P["api-pagos<br>Node.js Express"]
-            NGINX -->|"/api/facturas"| F["api-facturas<br>Java Spring Boot"]
-            NGINX -->|"/api/transacciones"| T["api-transacciones<br>Go"]
-            NGINX -->|"/api/tarjetas"| TJ["api-tarjetas<br>.NET Minimal API"]
-
-            C --> DB
-            P --> DB
-            F --> DB
-            T --> DB
-            TJ --> DB
-            DB[("db — MariaDB 11.8<br>db_clientes · db_pagos · db_facturas<br>db_transacciones · db_tarjetas")]
-            VOL[["volumen db-data"]] -.- DB
-        end
-    end
-
-    P -.->|"HTTPS saliente"| EXT1["open.er-api.com<br>(tipo de cambio ARS→USD)"]
-    T -.->|"HTTPS saliente"| EXT2["ipwho.is<br>(geolocalización de IP)"]
-```
-
-- Solo `web` publica un puerto al host (`443:443`). Las APIs y la DB **no** se ven desde afuera.
-- Las APIs llegan a la DB por el nombre del servicio (`DB_HOST=db`), usando el DNS interno de Docker.
-
----
-
-## 3. Microservicios
-
-| Servicio | Stack | Base de datos | API externa | Puerto interno |
-|---|---|---|---|---|
-| `web` | Vite (JS) + NGINX | — | — | 443 (publicado) |
-| `api-clientes` | Python 3.11 / Flask | `db_clientes` | — | 8080 |
-| `api-pagos` | Node.js 20 / Express | `db_pagos` | ✅ tipo de cambio | 8080 |
-| `api-facturas` | Java 21 / Spring Boot / Maven | `db_facturas` | — | 8080 |
-| `api-transacciones` | Go 1.22 / net/http | `db_transacciones` | ✅ geolocalización | 8080 |
-| `api-tarjetas` | .NET 8 / Minimal API | `db_tarjetas` | — | 8080 |
-| `db` | MariaDB `11.8.9-ubi9` | las 5 | — | 3306 |
-
----
-
-## 4. Dockerización
-
-Cada servicio tiene su `Dockerfile` y su `.dockerignore`. Todos los builds se corren **desde la raíz del repo** (`-f <servicio>/Dockerfile .`).
-
-| Servicio | Multistage | Imagen de build | Imagen final | Notas |
-|---|:---:|---|---|---|
-| `web` | ✅ | `node:20-alpine` | `nginx:alpine` | Copia solo `dist/`, el `nginx.conf` y el `entrypoint.sh`. |
-| `api-clientes` | ✅ | `python:3.11-slim` | `python:3.11-slim` | venv en `/opt/venv`, usuario no-root `appuser`. |
-| `api-pagos` | — | — | `node:20-alpine` | `npm ci --only=production`, usuario no-root `node`. |
-| `api-facturas` | ✅ | `maven:3.9-eclipse-temurin-21` | `eclipse-temurin:21-jre` | Las dependencias se resuelven antes de copiar `src/` (aprovecha la caché). JVM con `-Xmx256m`. |
-| `api-transacciones` | ✅ | `golang:1.22` | `alpine` | Binario estático (`CGO_ENABLED=0`). La imagen final lleva solo el binario. |
-| `api-tarjetas` | ✅ | `dotnet/sdk:8.0` | `dotnet/aspnet:8.0` | `dotnet publish -c Release`, corre con `$APP_UID` (no-root). |
-| `db` | — | — | `mariadb:11.8.9-ubi9` | Copia `init-scripts/` a `/docker-entrypoint-initdb.d`, corre como `mysql`. |
-
-**¿Por qué multistage?** En los lenguajes compilados (Java, Go, .NET y Vite) el SDK pesa cientos de MB y en producción no hace falta. En la imagen final queda solo el `.jar`, el binario, el `publish/` o el `dist/`.
-
----
-
-## 5. Orquestación con docker-compose
-
-El [`docker-compose.yml`](docker-compose.yml) cumple con:
-
-- **Solo `image:`** desde Docker Hub (sin `build:`).
-- **Red compartida** `tp-network` (bridge) para los 7 contenedores.
-- **`env_file`** por servicio, centralizados en `envs/`.
-- **`depends_on: db`** en las APIs, y `web` depende de las 5 APIs.
-- **`restart: always`** en todos.
-- **Volumen persistente** `db-data` para MariaDB.
-- **Límites de recursos** (`deploy.resources.limits`):
-
-| Servicio | CPU | Memoria |
-|---|---|---|
-| db | 0.5 | 512 MB |
-| api-facturas | 0.5 | 512 MB |
-| api-clientes | 0.25 | 256 MB |
-| api-pagos | 0.25 | 256 MB |
-| api-tarjetas | 0.25 | 256 MB |
-| api-transacciones | 0.25 | 128 MB |
-| web | 0.25 | 128 MB |
-
-Java es el que más memoria pide, por eso tiene 512 MB y el heap acotado a 256 MB (deja margen para metaspace y threads). Go, con un binario estático, anda bien con 128 MB.
-
----
-
-## 6. HTTPS y certificado TLS
-
-- NGINX escucha **solo en `443 ssl`**. El puerto 80 no existe en el `nginx.conf`, ni en el compose, ni en el Security Group.
-- El certificado autofirmado se genera **en runtime**, en [`web/entrypoint.sh`](web/entrypoint.sh):
-
-```sh
-openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-  -keyout /etc/nginx/ssl/key.pem -out /etc/nginx/ssl/cert.pem \
-  -subj "/CN=tp-devops-grupo16"
-nginx -t && exec nginx -g 'daemon off;'
-```
-
-- **¿Por qué en runtime y no en build-time?** Si se genera en el `Dockerfile`, la clave privada queda en una capa de la imagen pública y cualquiera puede descargarla. En runtime se crea al arrancar el contenedor y nunca pasa por git ni por Docker Hub.
-- `*.pem`, `*.key` y `*.crt` además están en el `.gitignore`.
-- La advertencia del navegador por certificado no confiable es esperada ([captura](capturas/advertencia_tls.png)).
-
----
-
-## 7. Gestión de secretos
-
-- Las credenciales de la DB viven en `envs/*.env` (`db.env`, `api-*.env`). En el repo solo están los `env.example`, como plantilla.
-- `.gitignore` excluye `*.env`, `.env` y `.env.*`, y deja pasar únicamente los `.env.example`.
-- `deploy.sh` lleva la carpeta `envs/` a la EC2 por **SCP**, nunca por git.
-- El compose las inyecta con `env_file:`. No hay ninguna contraseña escrita en el YAML.
-
-Más detalle: ver los `SEGURIDAD.md` de cada servicio.
-
----
-
-## 8. Despliegue en AWS EC2
-
-| Dato | Valor (última sesión: 06/10/2026) |
-|---|---|
-| Instancia | `tp-devops-2026-ec2` — `t3.medium` |
-| SO | Amazon Linux 2023 |
-| Región / AZ | `us-east-1` / `us-east-1a` |
-| IP pública | `44.202.101.129` |
-| Security Group | `tp-devops-https`: 22 (solo IP del grupo), 443 (0.0.0.0/0), **80 cerrado** |
-| Acceso | SSH con `ec2-user` + `vockey.pem` |
-
-Configuración completa (VPC, subnet, reglas de entrada y salida, preparación de la instancia): **[AWS_EC2.md](AWS_EC2.md)**.
-
----
-
-## 9. Automatización (scripts)
-
-### `build_and_push.sh`
-Buildea las 7 imágenes desde la raíz y las sube a Docker Hub.
-```sh
-./build_and_push.sh <usuario-dockerhub>
-```
-
-### `deploy.sh`
-Deja una instancia **nueva** lista y el stack levantado, de punta a punta:
-```sh
-./deploy.sh <IP_EC2> <ruta_key.pem>
-```
-1. **Provisiona** la instancia: instala Docker y el plugin de Compose si no están, y agrega `ec2-user` al grupo `docker`.
-2. **Copia** por SCP el `docker-compose.yml`, la carpeta `envs/` y `db/init-scripts/`.
-3. **Despliega**: `docker compose pull` + `docker compose up -d`.
-4. **Smoke tests**: hace `curl -k` a `/` y a los 5 `/api/*`, con **reintentos** (12 × 5 s) hasta recibir `200`. Así se cubre el arranque lento de Spring Boot.
-
-Esto responde a la limitación del Learner Lab: cada sesión trae IP, SG y llaves nuevas.
-
----
-
-## 10. Evidencia de funcionamiento
-
-### 10.1 Imágenes en Docker Hub
-![api-clientes y api-pagos](capturas/img_pagos_clientes.png)
-![api-facturas, api-transacciones y web](capturas/img_web_transacciones.png)
-![api-tarjetas y db](capturas/img_db_tarjetas.png)
-
-### 10.2 Configuración de la EC2
-![Detalle de la instancia](capturas/ec2_instance_details.png)
-![Resumen de la instancia](capturas/ec2_instance_summary.png)
-![Networking](capturas/ec2_networking.png)
-![Security Group](capturas/ec2_security.png)
-
-### 10.3 Contenedores corriendo en la EC2
-![docker compose ps](capturas/estado_contenedores_ec2.png)
-
-### 10.4 Pruebas por consola (curl HTTPS)
-![curls](capturas/curls.png)
-
-### 10.5 Frontend: ABM de las 5 entidades
-![Advertencia TLS](capturas/advertencia_tls.png)
-![Clientes](capturas/serv_clientes.png)
-![Pagos](capturas/serv_pagos.png)
-![Facturas](capturas/serv_factura.png)
-![Tarjetas](capturas/serv_tarjetas.png)
-![Transacciones](capturas/serv_transacciones.png)
-
-### 10.6 Ejecución de deploy.sh
-![deploy.sh parte 1](capturas/scripts1.png)
-![deploy.sh parte 2](capturas/script2.png)
-
----
-
-## 11. Preguntas teóricas
-
-**1. ¿Ventajas y desventajas de una sola instancia de MariaDB para los 5 microservicios?**
-- ✅ Consume mucha menos RAM y CPU que 5 motores en paralelo (clave en una `t3.medium`). Es un solo contenedor para inicializar, respaldar y mantener.
-- ❌ Es un **único punto de falla**: si la DB cae, caen las 5 APIs. Además, la carga de una API (I/O, conexiones) afecta a las demás, y se pierde parte del aislamiento entre microservicios.
-
-**2. ¿Qué servicios necesitan multistage y cuáles no tanto?**
-- **Lo necesitan** los compilados: Java, Go, .NET y la web con Vite. Para compilar hacen falta Maven/JDK, el Go SDK, el .NET SDK o Node, pero para correr alcanza con un JRE, un binario, el runtime `aspnet` o NGINX sirviendo `dist/`.
-- **No tanto** los interpretados: Python y Node backend. El intérprete tiene que estar en la imagen final igual, así que la ganancia es menor, aunque en Python se usó un builder para el venv.
-
-**3. Si la API externa está caída, ¿qué pasa con el ABM?**
-- **No se rompe.** `api-pagos` y `api-transacciones` capturan el error de la llamada externa (con timeout de 5 s en Go) y guardan el registro igual, con el campo enriquecido vacío.
-- Lo vimos en la práctica: `ipapi.co` limitaba por rate limit a las IPs de AWS y las transacciones se guardaban con `pais` vacío. Se migró a `ipwho.is` (ver [ERRORES.md](ERRORES.md)).
-
-**4. ¿Cómo evitaron subir contraseñas y certificado al repo?**
-- **Contraseñas:** en archivos `.env` ignorados por git, inyectados con `env_file` y copiados a la EC2 por SCP.
-- **Certificado:** se genera en runtime con `entrypoint.sh`, así que nunca existe en el repo ni en la imagen. Además `*.pem` y `*.key` están en `.gitignore`.
-
----
-
-## 12. Posibles mejoras
-
-- **Certificado de una CA real** (Let's Encrypt) con un dominio propio, para que no aparezca la advertencia del navegador.
-- **Usuario no-root en todas las imágenes**: falta en `api-facturas` y `api-transacciones`, y en Go se podría usar `scratch` o `distroless`.
-- **Healthchecks** en el compose (`depends_on: condition: service_healthy`), para que las APIs esperen a que MariaDB esté lista de verdad.
-- **Desacoplar la DB**: una por servicio, o un servicio administrado como RDS, para eliminar el punto único de falla.
-- **CI/CD** (GitHub/GitLab Actions): build, escaneo con Trivy y push automático en cada commit.
-- **Gestor de secretos** (AWS Secrets Manager / SSM Parameter Store) en lugar de copiar `.env` por SCP.
-- **Tags inmutables por commit** en vez de versiones manuales.
-
----
-
-## 13. Imágenes en Docker Hub y documentación
-
-### Imágenes
-| Servicio | Imagen |
-|---|---|
-| web | [maxiescgit/web:1.0.1](https://hub.docker.com/r/maxiescgit/web) |
-| api-clientes | [fededlv/api-clientes:1.0.0](https://hub.docker.com/r/fededlv/api-clientes) |
-| api-pagos | [fededlv/api-pagos:1.0.0](https://hub.docker.com/r/fededlv/api-pagos) |
-| api-facturas | [maxiescgit/api-facturas:1.0.0](https://hub.docker.com/r/maxiescgit/api-facturas) |
-| api-transacciones | [maxiescgit/api-transacciones:1.0.1](https://hub.docker.com/r/maxiescgit/api-transacciones) |
-| api-tarjetas | [franlopezmora/api-tarjetas:1.0.0](https://hub.docker.com/r/franlopezmora/api-tarjetas) |
-| db | [franlopezmora/db:1.0.0](https://hub.docker.com/r/franlopezmora/db) |
-
-### Documentación
-- 🛠️ [ERRORES.md](ERRORES.md): errores encontrados y cómo se resolvieron
-- 🔒 SEGURIDAD.md: [api-clientes](api-clientes/SEGURIDAD.md) · [api-pagos](api-pagos/SEGURIDAD.md) · [api-facturas](api-facturas/SEGURIDAD.md) · [api-transacciones](api-transacciones/SEGURIDAD.md) · [web](web/SEGURIDAD.md)
-- ☁️ [AWS_EC2.md](AWS_EC2.md): configuración de la instancia
-- 📄 [enunciado-tp.md](enunciado-tp.md): consigna original
+| 🔒 [`SEGURIDAD.md`](SEGURIDAD.md) | Herramientas, política ante vulnerabilidades, hallazgos, excepciones, riesgos aceptados y manejo de secretos |
+| 🛠️ [`ERRORES.md`](ERRORES.md) | Errores de la documentación (`E-01` a `E-08`) y de la implementación (`I-01` a `I-13`) |
+| ☁️ [`AWS_EC2.md`](AWS_EC2.md) | Instancia de Producción y cómo la prepara el pipeline |
+| 🎤 [`docs/presentacion/`](docs/presentacion/DEMO_CTO.md) | Material de la Sprint Demo ante el CTO |
+| 📐 [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) | Especificación técnica, diagramas y respuestas a las preguntas de la consigna (Parte VI.1) |
+| 🗂️ [`docs/adr/`](docs/adr/) | Decisiones de arquitectura (`ADR-001` a `ADR-008`) |
+| ✅ [`docs/PLAN.md`](docs/PLAN.md) · [`docs/evidencia/`](docs/evidencia/) | Plan de tareas y evidencia de cada una |
+| 📦 [`docs/parte1/`](docs/parte1/README.md) | Dockerización y despliegue manual de la Parte 1 |
+| 📄 [`docs/enunciado/`](docs/enunciado/Enunciado-TP-Parte-2.md) | Consigna de la Parte 2 |
