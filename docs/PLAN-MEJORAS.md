@@ -115,7 +115,7 @@
     - **M-02.5:** `step_script` de 58 s (escaneo completo); preparación del executor con la imagen de 182 s, registrada aparte; job total de 261 s.
     - **Dos correcciones antes del verde:** pipeline `17263` (`Permission denied` en `/zap/wrk`) y pipeline `17269` (con `uid=1000` los archivos de la imagen figuran con dueño `166536` por *userns-remap* del runner). El job corre como root; detalle en `docs/MEJORAS.md` §3.2.
 
-- [ ] **Tarea M2.3 — Control en rojo de DAST**
+- [x] **Tarea M2.3 — Control en rojo de DAST**
   - **Responsable:** `[CC→YO]`
   - **Referencia:** `docs/MEJORAS.md` §3.4 (M-02.3), según el resultado de M0.4
   - **Pasos:**
@@ -123,10 +123,12 @@
     2. `[YO]` protege la rama en GitLab, `[CC]` hace el push y `[YO]` captura el pipeline.
     3. `[YO]` quita la protección, borra la rama y relanza el pipeline de `develop`.
   - **Criterio de cumplimiento verificable:** pipeline con `dast-staging` en rojo y `promote-images` en `skipped`, captura en `capturas/parte2/` y Staging restaurado con un pipeline de `develop` en verde. La rama descartable se cierra sin mergear.
+  - **Cumplido el 2026-11-18:** pipeline `17286` (`dast-staging` `117682` en rojo con `FAIL-NEW: 1`, regla `10021`; 7 `promote-images` en `skipped`), captura [`capturas/parte2/pipeline-17286-dast-gate-block.png`](../capturas/parte2/pipeline-17286-dast-gate-block.png), rama desprotegida y borrada, Staging restaurado con el pipeline `17287` de `develop` en verde. El intento `17284` se descartó por una carrera con el deploy de `develop` (ver evidencia).
 
-- [ ] **Tarea M2.4 — Evidencia de M-02**
+- [x] **Tarea M2.4 — Evidencia de M-02**
   - **Responsable:** `[CC]`
   - **Criterio de cumplimiento verificable:** `docs/evidencia/mejoras/m02-dast/README.md` con los números de pipeline y de job, el resumen del reporte de ZAP antes y después de los headers, y el control en rojo.
+  - **Cumplido el 2026-11-18:** [`docs/evidencia/mejoras/m02-dast/README.md`](evidencia/mejoras/m02-dast/README.md). Queda pendiente la parte de `verify-production` de M-02.4, que solo corre en `main`.
 
 **Puerta P2 (miércoles 2026-11-18, 12:00):** si M2.2 no está en verde en `develop`, se revierte el MR de M-02 y la mejora queda documentada como trabajo futuro. El control en rojo (M2.3) puede quedar sin hacer si no hay tiempo; en ese caso se aclara en la evidencia.
 
@@ -154,5 +156,5 @@ La implementación de M-03 (claves, cambios en `promote-images` y `deploy-produc
 |---|---|---|---|---|
 | **M0 — Verificaciones previas** | `Completada` | `M0.5` | Pipeline `16993` (`:8c87f4ce`) | `M0.1` a `M0.5` cerradas; `D-01`–`D-04` cerradas y documentos en `Aprobado` |
 | **M1 — SBOM** | `Completada` | `M1.2` | MR `17094`; `develop` `17113` (`:281645a8`) | M-01.1 a M-01.5 cumplidos; Puerta P1 superada. Evidencia en [`docs/evidencia/mejoras/m01-sbom/`](evidencia/mejoras/m01-sbom/README.md) |
-| **M2 — DAST** | `En curso` | `M2.2` | `develop` `17281` (`:b5bb1153`) | Puerta P2 superada (M2.2 en verde antes de las 12:00); resta M2.3 (control en rojo) y M2.4 (evidencia) |
+| **M2 — DAST** | `Completada` | `M2.4` | `develop` `17281` (`:b5bb1153`); rojo `17286`; restauración `17287` | Puerta P2 superada. M-02.1 a M-02.5 cumplidos; `verify-production` (M-02.4) se confirma en el próximo merge a `main`. Evidencia en [`docs/evidencia/mejoras/m02-dast/`](evidencia/mejoras/m02-dast/README.md) |
 | **M3 — Cosign (diseño)** | `En curso` | `M3.1` | [`docs/adr/ADR-008.md`](adr/ADR-008.md) | `ADR-008` redactado en estado `Propuesto`; resta `M3.2` junto con la Tarea 6.1 |
