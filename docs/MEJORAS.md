@@ -92,6 +92,7 @@ Ejecutar un análisis dinámico **pasivo** (ZAP Baseline Scan) contra el stack d
   # after_script (corre también si el escaneo falla):
   cp /zap/wrk/zap-report.html /zap/wrk/zap-report.json "$CI_PROJECT_DIR/reports/"
   ```
+  *(Hallazgo del pipeline `17263` de `develop`, 2026-11-18: en `runner-without-dind` el contenedor no corrió como el usuario de la imagen y `mkdir -p /zap/wrk` falló con `Permission denied` (`/zap` pertenece a `zap`, modo `755`). M0.3 no lo detectó porque corrió en local con `docker run`, que respeta el `USER` de la imagen. El job fija `image: docker: user: "1000"` (`docker run --user`, GitLab `16.8`+) e imprime `id` y los permisos de `/zap` como diagnóstico.)*
   *(Ajuste de M2.2, 2026-11-17: la copia de los reportes va en `after_script`, que corre en el mismo contenedor, para que `when: always` publique el reporte también cuando una regla `FAIL` corta el `script`.)*
   - `-c zap-rules.tsv`: archivo versionado en la raíz del repositorio con la acción por regla (`IGNORE`, `INFO`, `WARN`, `FAIL`). En Docker, `zap-baseline.py` resuelve `-c`, `-r` y `-J` dentro de `/zap/wrk/`, por lo que se copia `zap-rules.tsv` a `/zap/wrk/` antes de ejecutar el escaneo y luego se copian los reportes a `$CI_PROJECT_DIR/reports/`.
   - `-I`: los `WARN` no fallan el job; **solo los `FAIL` bloquean**. Esto no es una falla blanda: la política de qué bloquea queda explícita y versionada en `zap-rules.tsv`.
