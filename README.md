@@ -314,7 +314,6 @@ Los archivos de configuración de las herramientas están en la raíz: [`.yamlli
 | 🔒 [`SEGURIDAD.md`](SEGURIDAD.md) | Herramientas, política ante vulnerabilidades, hallazgos, excepciones, riesgos aceptados y manejo de secretos |
 | 🛠️ [`ERRORES.md`](ERRORES.md) | Errores de la documentación (`E-01` a `E-08`) y de la implementación (`I-01` a `I-13`) |
 | ☁️ [`AWS_EC2.md`](AWS_EC2.md) | Instancia de Producción y cómo la prepara el pipeline |
-| 🎤 [`docs/presentacion/`](docs/presentacion/DEMO_CTO.md) | Material de la Sprint Demo ante el CTO |
 | 📐 [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) | Especificación técnica, diagramas y respuestas a las preguntas de la consigna (Parte VI.1) |
 | 🗂️ [`docs/adr/`](docs/adr/) | Decisiones de arquitectura (`ADR-001` a `ADR-008`) |
 | ✅ [`docs/PLAN.md`](docs/PLAN.md) · [`docs/evidencia/`](docs/evidencia/) | Plan de tareas y evidencia de cada una |
