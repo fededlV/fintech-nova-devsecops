@@ -15,7 +15,7 @@
 ### 1. Radiografía General del Repositorio
 
 - **Repositorio GitLab LabSys:** `https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16.git`
-- **Equipo (4 integrantes):** de la Vega (95680), Escobar (93052), López Mora (96274), Alfonso (96742).
+- **Equipo (4 integrantes):** de la Vega, Escobar, López Mora, Alfonso.
 - **Implicancia en el stack:** Al ser un grupo de 4 integrantes, **no** corresponde desplegar `web2` (requerido únicamente para grupos de 5 integrantes). El sistema consta de **7 contenedores**: `web`, `db`, `api-clientes`, `api-pagos`, `api-facturas`, `api-transacciones` y `api-tarjetas`.
 
 ### 2. Auditoría Microservicio por Microservicio y Deuda Técnica Detectada

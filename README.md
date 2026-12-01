@@ -2,12 +2,10 @@
 
 **TP 2026 · Desarrollo y Operaciones (DevOps) · UTN FRC · Grupo 16**
 
-| Integrante | Legajo |
-|---|---|
-| de la Vega, Federico Agustín | 95680 |
-| Escobar, Máximo | 93052 |
-| López Mora, Francisco | 96274 |
-| Alfonso, Francisco | 96742 |
+> [!NOTE]
+> Este repositorio es un **mirror público para portfolio** del trabajo práctico desarrollado originalmente en el GitLab institucional de la UTN FRC (Labsis). Como los enlaces a pipelines y entornos de Labsis requieren acceso a la red universitaria, toda la evidencia de ejecuciones, reportes de seguridad y despliegue en AWS EC2 está incluida en este repositorio (sección [Evidencia](#7-evidencia) y carpeta [`capturas/`](capturas/)).
+
+**Equipo:** Federico Agustín de la Vega · Máximo Escobar · Francisco López Mora · Francisco Alfonso
 
 FinTech Nova es una plataforma bancaria de microservicios políglota: un frontend y 5 APIs en Python, Node.js, Java, Go y .NET sobre una base MariaDB compartida. En la [Parte 1](docs/parte1/README.md) el stack se dockerizó y se desplegó a mano en AWS EC2 con un script local. En esta **Parte 2**, un pipeline de GitLab automatiza todo el ciclo: cada cambio pasa por controles de seguridad, se construye y escanea una sola vez, se prueba en **Staging** y la misma imagen se promueve a **Producción**.
 
@@ -15,7 +13,7 @@ FinTech Nova es una plataforma bancaria de microservicios políglota: un fronten
 Evento → Controles estáticos → Build → Scan → Staging (deploy + verify + DAST) → Promoción → Producción (deploy + verify)
 ```
 
-**Accesos rápidos:** [Pipelines](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines) · [Environments](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/environments) · [Docker Hub `fededlv`](https://hub.docker.com/u/fededlv) · [Seguridad](SEGURIDAD.md) · [Errores](ERRORES.md) · [AWS EC2](AWS_EC2.md) · [Sprint Demo](docs/presentacion/DEMO_CTO.md)
+**Accesos rápidos:** [Docker Hub `fededlv`](https://hub.docker.com/u/fededlv) · [Seguridad](SEGURIDAD.md) · [Errores](ERRORES.md) · [AWS EC2](AWS_EC2.md) · [Sprint Demo](docs/presentacion/DEMO_CTO.md) · [Pipelines Labsis *(red UTN)*](https://labsys.frc.utn.edu.ar/gitlab/desarrollo-y-operaciones-devops/tps-2026/grupo-16/tp2026-grupo16/-/pipelines)
 
 ---
 

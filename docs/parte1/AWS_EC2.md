@@ -40,7 +40,7 @@ Security Group asociado: `tp-devops-https` (`sg-02614669e113686f2`).
 
 | Rule ID | Puerto | Protocolo | Origen | Uso |
 |---|---:|---|---|---|
-| `sgr-0353adada36922860` | 22 | TCP | `200.43.203.111/32` | SSH únicamente desde la IP autorizada |
+| `sgr-0353adada36922860` | 22 | TCP | `<IP_AUTORIZADA>/32` | SSH únicamente desde la IP autorizada |
 | `sgr-093a00513b76cb26f` | 443 | TCP | `0.0.0.0/0` | HTTPS público |
 
 El puerto **80 no está abierto**: no existe una regla de entrada que lo permita.
